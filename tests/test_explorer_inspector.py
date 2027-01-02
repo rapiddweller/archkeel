@@ -137,6 +137,216 @@ assert.match(emptyFindings, /No Eval findings in this scope/);
     _render_review(script)
 
 
+def test_review_separates_unit_counts_partial_coverage_and_missing_evidence() -> None:
+    _render_review(r"""
+const assert = require('node:assert/strict');
+const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const base = {
+  snapshot: "snap", snapshot_id: "snap", verification_mode: "verification",
+  verification_evidence_present: true, missing_verification_evidence: null,
+  live_contract_revision: null, evaluated_contract_revision: null,
+  source_commit: null, source_digest: null, input_freshness: "fresh", freshness: "fresh",
+  stored_integrity: "verified", stored_integrity_reason: "ok",
+  consumer: "consumer", provider: "provider", component: "", direction: "", scope_only: false,
+  contract_grants: [], planned_declarations: [], migration_candidates: [],
+  observed_accesses: [], known_targets: [], unresolved_sites: [], findings: [], coverage_gaps: [],
+  condition_counts: { covered: 0, uncovered: 0, planned_unobserved: 0, undecided: 0 },
+  component_boundary: null, truncated: false, next_cursor: null,
+};
+const partialZero = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: false, truncated: true, call_coverage_partial: true },
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: null, imported_names: 3, call_sites: 2,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+  selectedRelation: { kind: "call", kindLabel: "Call (call)", unresolvedTarget: false },
+}));
+assert.match(partialZero, /Broader pair context/);
+assert.match(partialZero, /Import statements<\/dt><dd>not measured<\/dd>/);
+assert.doesNotMatch(partialZero, /Import statements<\/dt><dd>0<\/dd>/);
+assert.match(partialZero, /Imported names<\/dt><dd>3<\/dd>/);
+assert.match(partialZero, /Call sites<\/dt><dd>2<\/dd>/);
+assert.match(partialZero, /Declared grants<\/dt><dd>1<\/dd>/);
+assert.match(partialZero, /Partial coverage/);
+assert.match(partialZero, /coverage is partial, so absence is not proven/);
+
+const missingEvidence = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: true, truncated: false },
+      counts: {
+        drawn_relationships: 0, underlying_sites: null, omitted_relationships: 0,
+        unresolved_sites: null, import_statements: null, imported_names: null, call_sites: null,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+}));
+assert.match(missingEvidence, /Import statements<\/dt><dd>not measured<\/dd>/);
+assert.match(missingEvidence, /Call sites<\/dt><dd>not measured<\/dd>/);
+assert.match(missingEvidence, /missing evidence, not zero/);
+
+// Omitted call_coverage_partial, null truncated, or missing coverage must fail closed.
+const omittedCallCov = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: true, truncated: false },
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: 0, imported_names: 0, call_sites: 0,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+}));
+assert.match(omittedCallCov, /call coverage is not confirmed/);
+assert.match(omittedCallCov, /coverage is partial, so absence is not proven/);
+
+const nullTruncated = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: true, truncated: null, call_coverage_partial: false },
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: 0, imported_names: 0, call_sites: 0,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+}));
+assert.match(nullTruncated, /snapshot truncation status is unknown/);
+assert.match(nullTruncated, /coverage is partial, so absence is not proven/);
+
+const missingCoverage = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: null,
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: 0, imported_names: 0, call_sites: 0,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+}));
+assert.match(missingCoverage, /Coverage status is not published/);
+assert.match(missingCoverage, /coverage is partial, so absence is not proven/);
+
+const completeZero = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      coverage: { complete: true, truncated: false, call_coverage_partial: false },
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: null, imported_names: 0, call_sites: 0,
+        declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
+      },
+    },
+  },
+}));
+assert.doesNotMatch(completeZero, /Partial coverage/);
+assert.match(completeZero, /Import statements<\/dt><dd>not measured<\/dd>/);
+assert.doesNotMatch(completeZero, /Import statements<\/dt><dd>0<\/dd>/);
+assert.match(completeZero, /No observed access sites in this scope\.<\/p>/);
+
+// External/unowned resolved target (no consumer/provider pair) never renders "for  → ".
+const externalTarget = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: {
+    status: "ready",
+    data: {
+      ...base,
+      consumer: "",
+      provider: "",
+      component: "consumer",
+      direction: "out",
+      coverage: { complete: true, truncated: false, call_coverage_partial: false },
+      counts: {
+        drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
+        unresolved_sites: 0, import_statements: 0, imported_names: 0, call_sites: 0,
+        declared_grants: 0, unit: "relationships_and_sites", scope: "component:consumer:out",
+      },
+    },
+  },
+  selectedRelation: {
+    kind: "import_site",
+    kindLabel: "Import · observed, static (import_site)",
+    unresolvedTarget: false,
+  },
+}));
+assert.match(externalTarget, /Broader consumer context/);
+assert.match(
+  externalTarget,
+  /Target is outside owned components; broader outbound evidence for consumer/,
+);
+assert.doesNotMatch(externalTarget, /Broader pair context|for\s+→/);
+""")
+
+
+def test_selected_relation_avoids_duplicate_bundle_identity_and_open_edge_details() -> None:
+    _render_review(r"""
+const assert = require('node:assert/strict');
+const { SelectedRelation } = require('./src/inspector/SelectedRelation.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const response = {
+  snapshot: "s1", parent: "system", view: "components", items: [], groups: [], scope_chain: [],
+  stubs: [], edges: [], next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0,
+  scope_complete: true,
+  coverage: { complete: true, truncated: false, call_coverage_partial: false },
+  scope_counts: {
+    internal: { drawn: 0, underlying: 0, not_drawn: 0 },
+    boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+    external: { drawn: 0, underlying: 0, not_drawn: 0 },
+    untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+  },
+};
+const edge = {
+  id: "call:1", source: "component:a", target: "component:b",
+  source_name: "a", target_name: "b", kind: "call", resolution: "resolved",
+  scope_class: "internal", origin: "observed_static", drawn: true, count: 2,
+};
+const bundleMarkup = renderToStaticMarkup(createElement(SelectedRelation, {
+  edge: null,
+  bundle: {
+    source: { id: "component:a", name: "a", kind: "component" },
+    target: { id: "component:b", name: "b", kind: "component" },
+    kind: "calls",
+    origin: "observed_static",
+    relations: [edge],
+  },
+  response,
+  known: [],
+  complete: true,
+}));
+assert.equal((bundleMarkup.match(/class="inspector-identity"/g) || []).length, 1);
+
+const edgeMarkup = renderToStaticMarkup(createElement(SelectedRelation, {
+  edge, bundle: null, response, known: [], complete: true,
+}));
+assert.doesNotMatch(edgeMarkup, /<details open=""[^>]*><summary>Relation<\/summary>/);
+assert.match(edgeMarkup, /<details><summary>Relation<\/summary>/);
+""")
+
+
 def test_focused_finding_keeps_the_selected_evidence_even_outside_the_first_page() -> None:
     _render_review(r"""
 const assert = require('node:assert/strict');
@@ -221,6 +431,67 @@ assert.equal(outgoingEvidence({ resolution: "candidate", target: null }), "candi
 assert.equal(outgoingEvidence({ resolution: "unresolved", target: null }), "unknown");
 """
     subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, check=True)
+
+
+def test_review_unit_counts_never_reconstructs_import_statements() -> None:
+    from archkeel.explorer.review.unit_counts import review_unit_counts
+
+    # Python `import app.lib` + `app.lib.f()` emits multiple import_site rows; never reconstruct
+    # a written statement count from evidence IDs or line numbers.
+    module_member_use = review_unit_counts(
+        [
+            {
+                "relation_id": "imp:1",
+                "kind": "import_site",
+                "part": "py",
+                "evidence_id": "EVD-1",
+                "locations": [{"path": "use.py", "line": 1}],
+            },
+            {
+                "relation_id": "imp:2",
+                "kind": "import_site",
+                "part": "py",
+                "evidence_id": "EVD-2",
+                "locations": [{"path": "use.py", "line": 3}],
+            },
+        ],
+        [],
+        has_scan=True,
+        grant_count=1,
+    )
+    assert module_member_use.import_statements is None
+    assert module_member_use.imported_names == 2
+    assert module_member_use.declared_grants == 1
+
+    # Shared evidence_id or same-line distinct statements must also keep import_statements None.
+    same_line_and_grouped = review_unit_counts(
+        [
+            {
+                "relation_id": "imp:a",
+                "kind": "import_site",
+                "part": "py",
+                "evidence_id": "EVD-SHARED",
+                "locations": [{"path": "use.py", "line": 1}],
+            },
+            {
+                "relation_id": "imp:b",
+                "kind": "import_site",
+                "part": "py",
+                "locations": [{"path": "use.py", "line": 1}],
+            },
+        ],
+        [],
+        has_scan=True,
+        grant_count=0,
+    )
+    assert same_line_and_grouped.import_statements is None
+    assert same_line_and_grouped.imported_names == 2
+
+    # Even with zero observed import_site rows, import_statements remains None until published.
+    empty = review_unit_counts([], [], has_scan=True, grant_count=0)
+    assert empty.import_statements is None
+    assert empty.imported_names == 0
+    assert empty.call_sites == 0
 
 
 def _render_review(script: str) -> None:

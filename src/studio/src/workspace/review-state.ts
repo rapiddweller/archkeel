@@ -15,13 +15,19 @@ function buildReviewArgs(input: {
 }): ReviewQueryArgs | null {
   const { relationshipContext, selection, scope, neighborFocus, contracts } = input;
   if (relationshipContext) {
-    if (relationshipContext.consumer && relationshipContext.provider) {
+    if (
+      relationshipContext.sourceComponentId &&
+      relationshipContext.targetComponentId &&
+      relationshipContext.consumer &&
+      relationshipContext.provider
+    ) {
       return { consumer: relationshipContext.consumer, provider: relationshipContext.provider, limit: 50 };
     }
     if (relationshipContext.focus) return null;
-    if (relationshipContext.consumer) {
+    if (relationshipContext.sourceComponentId && relationshipContext.consumer) {
       return { component: relationshipContext.consumer, direction: "out", limit: 50 };
     }
+    return null;
   }
   const activeItem =
     selection && (selection.kind === "component" || selection.kind === "part")

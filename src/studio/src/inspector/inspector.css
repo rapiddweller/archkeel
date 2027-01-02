@@ -14,6 +14,14 @@
 .inspector .marked { color: var(--ink); background: var(--surface-2); }
 .inspector .ak-wb-uml-selection { position: static; max-width: none; max-height: none; padding: 0; border: 0; background: transparent; }
 .inspector-review { display: grid; gap: 10px; margin-bottom: 12px; }
+.inspector-selected-evidence { display: grid; gap: 8px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 2px solid var(--line); }
+.inspector-selected-evidence > h3, .inspector-broader-header > h3 { margin: 0; font-size: 0.95em; }
+.inspector-broader-header { display: grid; gap: 4px; }
+.inspector-broader-header > p { margin: 0; }
+.inspector-unit-counts { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-0); display: grid; gap: 4px; }
+.inspector-unit-counts > p { margin: 0; }
+.inspector-selected-sites { display: grid; gap: 4px; }
+.inspector-selected-sites > h4 { margin: 0; font-size: 0.85em; color: var(--ink-muted); }
 .inspector-review-endpoints { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); font-size: 12px; }
 .inspector-review-disclosure { margin: 0; padding: 8px 10px; border: 1px solid var(--unknown); border-radius: 6px; background: var(--unknown-subtle); color: var(--unknown-text); font-size: 12px; }
 .inspector-review-conditions { display: flex; flex-wrap: wrap; gap: 6px; }

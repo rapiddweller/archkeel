@@ -21,6 +21,7 @@ from ..records.rows import ArtifactKind, has_table
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import present_finding, str_list
 from ..verification.results import scoped_gaps
+from . import unit_counts
 from .budget import (
     AccessConformanceIndex,
     build_access_conformance_index,
@@ -244,7 +245,7 @@ def _review_scope_data(
     docs: dict[str, Row],
     selection: _ReviewScope,
     limit: int,
-) -> tuple[Row, list[Row], dict[str, list[str]]]:
+) -> tuple[Row, list[Row], dict[str, list[str]], unit_counts.UnitCounts]:
     """Collect declarations, sites, findings, gaps and classifications for one scope."""
     consumer, provider, component = selection.consumer, selection.provider, selection.component
     direction, scope_only = selection.direction, selection.scope_only
@@ -358,6 +359,14 @@ def _review_scope_data(
             coverage_gaps=gaps,
             findings=findings,
         )
+    units = unit_counts.review_unit_counts(
+        sites,
+        imports,
+        has_scan=has_scan,
+        grant_count=len(grants),
+        db=db,
+        coarse_scope=scope_sites.coarse_scope,
+    )
     if selection.imports_only:
         classified = [
             site
@@ -367,7 +376,7 @@ def _review_scope_data(
             )
             for site in imports
         ]
-    return base, classified, comp_ids_by_name
+    return base, classified, comp_ids_by_name, units
 
 
 def _selector(args: Row, role: str) -> str:
@@ -438,12 +447,10 @@ def relationship_review(
     identity, docs = review_identity(
         db, root, snap, kind, current, digests, selected=selected, revision=pages.revision(db)
     )
-    base, classified, comp_ids_by_name = _review_scope_data(db, identity, docs, selection, limit)
-    base["coverage"] = (
-        {key: coverage.get(key) for key in ("complete", "truncated")}
-        if coverage is not None
-        else None
+    base, classified, comp_ids_by_name, units = _review_scope_data(
+        db, identity, docs, selection, limit
     )
+    base["coverage"] = unit_counts.review_coverage_summary(coverage)
     if interface_operation:
         implementations = base["interface_implementations"]
         base["interface_operation_status"] = (
@@ -458,14 +465,7 @@ def relationship_review(
     unres_count = len(base["unresolved_sites"]) if isinstance(base["unresolved_sites"], list) else 0
     total = len(classified)
     offset = parse_cursor(cursor, scope, total, "review")
-    if consumer and provider:
-        scope_desc = f"pair:{consumer}->{provider}"
-    elif component:
-        scope_desc = f"component:{component}:{dir_label}"
-    elif consumer:
-        scope_desc = f"consumer:{consumer}"
-    else:
-        scope_desc = f"provider:{provider}" if provider else "system"
+    scope_desc = unit_counts.review_scope_label(consumer, provider, component, dir_label)
     initial_limit = min(limit, max(0, total - offset))
     page = classified[offset : offset + initial_limit]
     if compact:
@@ -496,4 +496,5 @@ def relationship_review(
             "compact": compact,
             "imports_only": imports_only,
         },
+        units=units,
     )

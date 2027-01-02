@@ -7,8 +7,14 @@ import type { DesignScope } from "../../src/studio/src/design-model/contracts.js
 import { componentModel } from "../../src/studio/src/inspector/design/view-model.js";
 import type { MapEdge, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import {
-  findMatchingMapEdge, matchesRelationship, relationshipContextFromEdge, relationshipContextFromPair,
+  findMatchingMapEdge, matchesRelationship, reconcileFacetSelection, reconcileWorkspaceRelationship,
+  relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
 } from "../../src/studio/src/workspace/relationship-context.js";
+import { facets } from "../../src/studio/src/workspace/workspace-state.js";
+import { aggregateSummary } from "../../src/studio/src/inspector/Relations.js";
+import {
+  bundleCountSummary, endpointLabel, scopeCoverageNotice, selectedUnitCount,
+} from "../../src/studio/src/inspector/SelectedRelation.js";
 
 test("relationship context preserves direction and ignores display_name-only collisions", () => {
   const runtime: StudioItem = {
@@ -53,6 +59,190 @@ test("relationship context preserves direction and ignores display_name-only col
   const pairCtx = relationshipContextFromPair({ consumer: "runtime", provider: "io" }, items);
   assert.equal(findMatchingMapEdge([reversedEdge, modCall], pairCtx, items)?.id, "call:run->store");
   assert.equal(findMatchingMapEdge([reversedEdge], pairCtx, items), null);
+
+  // Unresolved target keeps provider empty so review queries never send an unowned target name.
+  const unresolvedCall: MapEdge = {
+    id: "call:unresolved", source: "module:app.runtime.run", target: null, target_name: "dynamic.fn",
+    kind: "call", resolution: "unresolved", scope_class: "untargeted", origin: "observed_static", drawn: false,
+  };
+  const unresCtx = relationshipContextFromEdge(unresolvedCall, items);
+  assert.equal(unresCtx.consumer, "runtime");
+  assert.equal(unresCtx.provider, "");
+  assert.equal(unresCtx.sourceComponentId, "component:runtime");
+  assert.equal(unresCtx.targetComponentId, null);
+
+  // Facet switching replaces a bundle from another facet and avoids binding a random edge on Structure.
+  const impEdge: MapEdge = {
+    id: "imp:run->store", source: "component:runtime", target: "component:io",
+    kind: "import_site", resolution: "local", scope_class: "internal", origin: "observed_static", drawn: true,
+  };
+  const impBundle = { source: runtime, target: io, kind: "imports", origin: "observed_static" as const, relations: [impEdge] };
+  const callBundle = { source: runtime, target: io, kind: "calls", origin: "observed_static" as const, relations: [modCall] };
+  const callCtx = relationshipContextFromBundle(callBundle, items);
+  const mapResponse = {
+    snapshot: "s1", parent: "system", view: "components" as const, items: [runtime, io], groups: [], scope_chain: [],
+    stubs: [], edges: [impEdge, modCall], next_cursor: null, total: 2, group_total: 0, stub_total: 0, edge_total: 2,
+    scope_complete: true,
+    scope_counts: {
+      internal: { drawn: 2, underlying: 2, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+      external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+    },
+  };
+
+  // Keeping activeFacet === "imports" (no facet transition, e.g. Whiteboard local kind toggle)
+  // preserves an explicitly selected call bundle or call edge instead of discarding it.
+  const preservedBundle = reconcileFacetSelection(
+    [impEdge, modCall], callCtx, null, callBundle, items, undefined, ["import", "import_site"], false,
+  );
+  assert.equal(preservedBundle.bundle, callBundle);
+  assert.equal(preservedBundle.edge, null);
+  assert.equal(preservedBundle.context, callCtx);
+  assert.equal(reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "imports", facetChanged: false, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: callCtx, edge: null, bundle: callBundle, items,
+  }), null);
+  assert.equal(reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "imports", facetChanged: false, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: callCtx, edge: modCall, bundle: null, items,
+  }), null);
+
+  // Pair-only selection without an explicit edge/bundle still binds the active facet's matching edge.
+  const boundFromPair = reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "imports", facetChanged: false, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: pairCtx, edge: null, bundle: null, items,
+  });
+  assert.equal(boundFromPair?.edge?.id, "imp:run->store");
+  assert.equal(boundFromPair?.bundle, null);
+
+  // Real workspace facet transitions (imports -> calls -> structure) still reconcile selection.
+  const toCalls = reconcileFacetSelection([impEdge, modCall], ctx, null, impBundle, items, undefined, ["call"], true);
+  assert.equal(toCalls.bundle, null);
+  assert.equal(toCalls.edge?.id, "call:run->store");
+  assert.equal(toCalls.context.relationId, "call:run->store");
+  assert.equal(toCalls.context.kind, "call");
+  const workspaceToCalls = reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "calls", facetChanged: true, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: ctx, edge: null, bundle: impBundle, items,
+  });
+  assert.equal(workspaceToCalls?.bundle, null);
+  assert.equal(workspaceToCalls?.edge?.id, "call:run->store");
+  const callsToStructure = reconcileFacetSelection(
+    [impEdge, modCall], toCalls.context, toCalls.edge, toCalls.bundle, items, undefined, [], true,
+  );
+  assert.equal(callsToStructure.edge?.id, "call:run->store");
+  assert.equal(callsToStructure.bundle, null);
+  const bundleToStructure = reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "structure", facetChanged: true, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: callCtx, edge: null, bundle: callBundle, items,
+  });
+  assert.equal(bundleToStructure?.bundle, null);
+  assert.equal(bundleToStructure?.edge, null);
+  const toStructure = reconcileFacetSelection([impEdge, modCall], pairCtx, null, null, items, undefined, [], true);
+  assert.equal(toStructure.edge, null);
+  assert.equal(toStructure.bundle, null);
+});
+
+test("selected relation helpers keep endpoints, unit labels and partial coverage explicit", () => {
+  const consumer: StudioItem = { id: "component:consumer", name: "consumer", display_name: "Consumer", kind: "component" };
+  assert.equal(endpointLabel("component:consumer", "raw", [consumer]), "Consumer");
+  assert.equal(endpointLabel(null, "ignored", [consumer]), "Unresolved target");
+  assert.equal(selectedUnitCount("call", 2, true), "2 call sites");
+  assert.equal(selectedUnitCount("import_site", 3, true), "3 imported names");
+  assert.equal(selectedUnitCount("inferred_receiver", 1, false), "1 inferred receiver use");
+  assert.equal(selectedUnitCount("inferred_receiver", 2, true), "2 inferred receiver uses");
+  assert.equal(selectedUnitCount("requires", 1, false), "1 declared grant");
+  assert.equal(selectedUnitCount("call", null, true), "not measured");
+  assert.equal(selectedUnitCount("call", undefined, true), "not established");
+
+  // bundleCountSummary never fabricates 1 for unknown/null aggregate counts.
+  const baseEdge: MapEdge = {
+    id: "e1", source: "component:a", target: "component:b",
+    kind: "call", resolution: "resolved", scope_class: "internal", origin: "observed_static", drawn: true,
+  };
+  assert.equal(bundleCountSummary({ relations: [{ ...baseEdge, aggregate: true, count: undefined }] }), "not established");
+  assert.equal(
+    bundleCountSummary({ relations: [{ ...baseEdge, aggregate: true, count: null as unknown as number }] }),
+    "not measured",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", count: 2 },
+        { ...baseEdge, id: "e2", aggregate: true, count: undefined },
+      ],
+    }),
+    "not established",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", count: 2 },
+        { ...baseEdge, id: "e2", count: null as unknown as number },
+      ],
+    }),
+    "not measured",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", count: 2 },
+        { ...baseEdge, id: "e2", count: 3 },
+      ],
+    }),
+    "5 call sites",
+  );
+  assert.equal(
+    bundleCountSummary({
+      relations: [
+        { ...baseEdge, id: "e1", aggregate: true, count: undefined },
+        { ...baseEdge, id: "e2", kind: "import_site", count: 3 },
+      ],
+    }),
+    "Call: not established · 3 imported names",
+  );
+
+  // aggregateSummary separates inferred_receiver and omits client-side statement deduplication.
+  const impEdges = Array.from({ length: 20 }, (_, i) => ({
+    ...baseEdge, id: `imp:${i}`, kind: "import_site" as const, evidence_ids: [`EVD-${i}`],
+  }));
+  assert.equal(aggregateSummary(impEdges, 55, true), "20 imported names loaded (55 total) · partial page");
+  assert.equal(
+    aggregateSummary([{ ...baseEdge, id: "rx:1", kind: "inferred_receiver" }], 1, false),
+    "1 inferred receiver use loaded (1 total)",
+  );
+
+  const baseResponse = {
+    snapshot: "s1", parent: "system", view: "components" as const, items: [], groups: [], scope_chain: [], stubs: [], edges: [],
+    scope_counts: {
+      internal: { drawn: 0, underlying: 0, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+      external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+    },
+    next_cursor: null, total: 0, group_total: 0, stub_total: 0, edge_total: 0, scope_complete: true,
+  };
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false, call_coverage_partial: true } }, ["call"]) ?? "",
+    /call coverage partial/,
+  );
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false } }, ["call"]) ?? "",
+    /call coverage not confirmed/,
+  );
+  assert.equal(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false } }, ["import_site"]),
+    null,
+  );
+  assert.equal(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: false, call_coverage_partial: false } }, ["call"]),
+    null,
+  );
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: { complete: true, truncated: null, call_coverage_partial: false } }, ["import_site"]) ?? "",
+    /snapshot truncation unknown/,
+  );
+  assert.match(
+    scopeCoverageNotice({ ...baseResponse, coverage: undefined }, ["import_site"]) ?? "",
+    /snapshot coverage not published/,
+  );
 });
 
 test("review and grouped findings decoders validate contract shapes strictly", () => {
@@ -107,6 +297,10 @@ test("review and grouped findings decoders validate contract shapes strictly", (
       underlying_sites: 1,
       omitted_relationships: 0,
       unresolved_sites: 0,
+      import_statements: 2,
+      imported_names: 3,
+      call_sites: 2,
+      declared_grants: 1,
       unit: "relationships_and_sites",
       scope: "pair:runtime->io",
     },
@@ -114,6 +308,15 @@ test("review and grouped findings decoders validate contract shapes strictly", (
     next_cursor: null,
   };
   assert.equal(decodeReviewResponse(validReview).observed_accesses[0].condition, "covered");
+  assert.equal(decodeReviewResponse(validReview).counts.import_statements, 2);
+  assert.equal(decodeReviewResponse({
+    ...validReview,
+    counts: { ...validReview.counts, import_statements: null, imported_names: null, call_sites: null },
+  }).counts.call_sites, null);
+  assert.throws(() => decodeReviewResponse({
+    ...validReview,
+    counts: { ...validReview.counts, call_sites: -1 },
+  }));
   const evidence = { covered_sites: 1, violation_sites: 0, provider: "io", interface: "api", operation: "run", binding: "app.io:run",
     definition_id: "definition:1", definition_evidence: "observed", source_reference: "source:1",
     source_evidence: "reference_published" };

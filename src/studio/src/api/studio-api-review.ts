@@ -136,7 +136,10 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
       (value.missing_topology_components !== undefined && !isStringList(value.missing_topology_components)) ||
       (value.coverage != null && (!isRecord(value.coverage) ||
         (value.coverage.complete !== null && typeof value.coverage.complete !== "boolean") ||
-        (value.coverage.truncated !== null && typeof value.coverage.truncated !== "boolean"))) ||
+        (value.coverage.truncated !== null && typeof value.coverage.truncated !== "boolean") ||
+        (value.coverage.call_coverage_partial !== undefined &&
+          value.coverage.call_coverage_partial !== null &&
+          typeof value.coverage.call_coverage_partial !== "boolean"))) ||
       typeof value.verification_mode !== "string" || typeof value.verification_evidence_present !== "boolean" ||
       !isNullableString(value.missing_verification_evidence) ||
       !isNullableString(value.live_contract_revision) || !isNullableString(value.evaluated_contract_revision) ||
@@ -171,6 +174,10 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
       !(counts.underlying_sites === null || isCount(counts.underlying_sites)) ||
       !isCount(counts.omitted_relationships) ||
       !(counts.unresolved_sites === null || isCount(counts.unresolved_sites)) ||
+      (counts.import_statements !== undefined && counts.import_statements !== null && !isCount(counts.import_statements)) ||
+      (counts.imported_names !== undefined && counts.imported_names !== null && !isCount(counts.imported_names)) ||
+      (counts.call_sites !== undefined && counts.call_sites !== null && !isCount(counts.call_sites)) ||
+      (counts.declared_grants !== undefined && !isCount(counts.declared_grants)) ||
       typeof counts.unit !== "string" || typeof counts.scope !== "string" ||
       typeof value.truncated !== "boolean" || !isNullableString(value.next_cursor) ||
       (boundary !== null && (!isRecord(boundary) ||

@@ -11,6 +11,8 @@ export function EvidenceSites({ id, open = false, snapshot }: { id: string; open
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [truncated, setTruncated] = useState(false);
+  const [total, setTotal] = useState<number | null>(null);
+  const [evidenceTotal, setEvidenceTotal] = useState<number | null>(null);
   // The page to read. A new request replaces the one in flight, and the effect drops the old reply.
   const [request, setRequest] = useState<{ cursor?: string } | null>(null);
   const load = (next?: string) => {
@@ -24,6 +26,8 @@ export function EvidenceSites({ id, open = false, snapshot }: { id: string; open
       if (!active) return;
       setSites(previous => request.cursor ? [...previous, ...page.items] : page.items);
       setTruncated(page.evidence_truncated);
+      setTotal(page.total);
+      setEvidenceTotal(page.evidence_total);
       setCursor(page.next_cursor); setLoaded(true); setLoading(false);
     }).catch(() => { if (active) { setError(true); setLoading(false); } });
     return () => { active = false; };
@@ -34,9 +38,16 @@ export function EvidenceSites({ id, open = false, snapshot }: { id: string; open
     <summary>Evidence sites</summary>
     {loaded && <h4>Dependency evidence</h4>}
     <p className="inspector-muted">{state.label}{state.reason && `: ${state.reason}`}</p>
+    {loaded && total !== null && <p className="inspector-muted">
+      Showing {sites.length.toLocaleString()} of {total.toLocaleString()} retained location{total === 1 ? "" : "s"}
+      {cursor !== null ? " · partial page" : ""}
+      {evidenceTotal !== null && evidenceTotal > total ? ` (${evidenceTotal.toLocaleString()} total reported)` : ""}
+    </p>}
     {loading && <p>Loading…</p>}
-    {truncated && <p>Some source locations were not retained.</p>}
-    {loaded && sites.length === 0 && <p>This relation has no indexed source location.</p>}
+    {truncated && <p>Some source locations were not retained. Missing locations do not prove absence.</p>}
+    {loaded && sites.length === 0 && <p>{truncated
+      ? "No locations were delivered on this page (missing evidence, not zero)."
+      : "This relation has no indexed source location."}</p>}
     {sites.length > 0 && <ul>{sites.map(site => <li key={`${site.reference}:${site.role ?? ""}`}>
       <Source snapshot={snapshot} reference={site.reference} label={`${site.path}:${site.line}`} />
     </li>)}</ul>}

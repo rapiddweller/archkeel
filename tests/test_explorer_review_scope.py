@@ -174,14 +174,20 @@ def test_review_scope_rejects_conflicts_and_keeps_raw_imports_secondary(
     selection = explorer_review._ReviewScope("", "", "", None, False, "", "", True, False)
     identity = {"verification_mode": "current", "verification_evidence_present": False}
     with sqlite3.connect(snapshot) as db:
-        base, accesses, _ = explorer_review._review_scope_data(db, identity, {}, selection, 50)
+        base, accesses, _, units = explorer_review._review_scope_data(
+            db, identity, {}, selection, 50
+        )
         assert accesses == []
         assert base["import_observations"] == 1
+        assert units.import_statements is None and units.imported_names is None
         monkeypatch.setattr(explorer_review, "load_access_conformance", lambda *args: [])
         identity["verification_evidence_present"] = True
-        base, accesses, _ = explorer_review._review_scope_data(db, identity, {}, selection, 50)
+        base, accesses, _, units = explorer_review._review_scope_data(
+            db, identity, {}, selection, 50
+        )
         assert accesses == []
         assert base["import_observations"] == 1
+        assert units.call_sites == 0
         row = {
             "rule": "REQUIRES",
             "source_component": "consumer",

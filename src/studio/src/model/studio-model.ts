@@ -109,6 +109,7 @@ export interface StudioEdge {
   resolution: Resolution;
   declaration_target?: { id: string; name: string };
   title?: string;
+  symbol?: string | null;
   expression?: string;
   provenance?: "observed" | { kind: "declared"; document: string; contract_digest: string; declaration_id: string };
   evidence_class?: string;
@@ -180,7 +181,7 @@ export type StudioCoverage = MapCoverage;
 // The schema types `kind` and `resolution` as strings; the client check in `studio-api.ts` narrows them to the vocabulary.
 export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<
   StudioEdge,
-  "kind" | "resolution" | "source_display_name" | "target_display_name" | "granted_operations" | "type_bindings"
+  "kind" | "resolution" | "source_display_name" | "target_display_name" | "granted_operations" | "type_bindings" | "declaration_target"
 >;
 export type DeclaredEntity = NonNullable<DeclaredUml["entities"]>[number];
 export type DeclaredRelationship = NonNullable<DeclaredUml["relationships"]>[number];
