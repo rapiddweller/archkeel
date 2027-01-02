@@ -12,6 +12,7 @@ use archkeel_facts::ImportFact;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Published {
     pub(crate) named_type_import: bool,
+    pub(crate) module_level: bool,
     pub(crate) written_binding: Option<bool>,
     pub(crate) symbol_public: Option<bool>,
     pub(crate) binding_operation: Option<bool>,
@@ -40,6 +41,7 @@ impl Published {
             };
         Self {
             named_type_import: data.named_type_import,
+            module_level: data.module_level_import,
             written_binding: data.written_binding,
             symbol_public: crate::symbols::nullable(&data.symbol_visibility).map(|v| match v {
                 Visibility::Private => false,

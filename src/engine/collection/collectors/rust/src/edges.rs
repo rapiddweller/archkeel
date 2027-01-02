@@ -185,11 +185,10 @@ impl Builder {
                 (package.clone(), format!("package:{package}"))
             }
         };
-        // One record for each distinct path of a file; the first use is its evidence.
-        if !self
-            .seen
-            .insert((from.module.to_owned(), key.clone(), reference.path.clone()))
-        {
+        // One record for each distinct path of a file; a later module-level `use` upgrades a path.
+        let module_level = matches!(from.form, Form::Declared) || reference.via.is_module_level();
+        let seen_key = (from.module.to_owned(), key.clone(), reference.path.clone());
+        if !self.record_import_key(seen_key, module_level) {
             self.ended += 1;
             return;
         }
@@ -394,7 +393,7 @@ fn record(
         target_module: ModuleName::new(target_module),
         target_package: PackageName::new(target_package),
         specifier: Some(reference.path.clone()),
-        module_level_import: true,
+        module_level_import: written_binding.is_none() || reference.via.is_module_level(),
         written_binding,
         ..ImportData::statement()
     };

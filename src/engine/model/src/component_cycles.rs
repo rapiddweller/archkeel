@@ -55,7 +55,7 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
     let mut found: Vec<_> = model
         .graph()
         .import_sets()
-        .flat_map(|(offset, imports)| cycles_in(model, &owners, offset, imports))
+        .flat_map(|sets| cycles_in(model, &owners, sets))
         .collect();
     found.sort_by(|a, b| a.members.cmp(&b.members));
     found.dedup_by(|a, b| a.members == b.members);
@@ -65,23 +65,25 @@ pub fn cycles_of_components(model: &Model) -> Vec<ComponentCycle> {
 fn cycles_in(
     model: &Model,
     owners: &HashMap<&str, ComponentId>,
-    offset: usize,
-    imports: &[Import],
+    sets: [(usize, &[Import]); 2],
 ) -> Vec<ComponentCycle> {
-    let owned: Vec<Option<(ComponentId, ComponentId)>> = imports
-        .iter()
-        .map(|import| {
-            let pair = (
-                *owners.get(import.source_module())?,
-                *owners.get(import.target_module())?,
-            );
-            (pair.0 != pair.1).then_some(pair)
+    let owned: Vec<(usize, ComponentId, ComponentId)> = sets
+        .into_iter()
+        .flat_map(|(offset, imports)| {
+            imports
+                .iter()
+                .enumerate()
+                .map(move |(index, import)| (offset + index, import))
+        })
+        .filter_map(|(position, import)| {
+            let source = *owners.get(import.source_module())?;
+            let target = *owners.get(import.target_module())?;
+            (source != target).then_some((position, source, target))
         })
         .collect();
     let edges: BTreeSet<(usize, usize)> = owned
         .iter()
-        .flatten()
-        .map(|(source, target)| (source.index(), target.index()))
+        .map(|(_, source, target)| (source.index(), target.index()))
         .collect();
     let edges: Vec<(usize, usize)> = edges.into_iter().collect();
     let components = component_members(model.components().len(), &edges);
@@ -91,19 +93,19 @@ fn cycles_in(
         .filter(|component| component.len() > 1)
         .map(|component| {
             let inside: BTreeSet<usize> = component.iter().copied().collect();
-            let mut members: Vec<String> =
-                component.iter().filter_map(|&i| label(id_of(i))).collect();
+            let mut members: Vec<String> = component
+                .iter()
+                .filter_map(|&index| label(id_of(index)))
+                .collect();
             members.sort();
             let links = owned
                 .iter()
-                .enumerate()
-                .filter_map(|(index, pair)| {
-                    let (source, target) = (*pair)?;
+                .filter_map(|&(position, source, target)| {
                     let both = inside.contains(&source.index()) && inside.contains(&target.index());
                     if !both {
                         return None;
                     }
-                    Some((offset + index, label(source)?, label(target)?))
+                    Some((position, label(source)?, label(target)?))
                 })
                 .collect();
             ComponentCycle { members, links }

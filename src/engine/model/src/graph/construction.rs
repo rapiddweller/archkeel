@@ -4,52 +4,23 @@
 
 //! Derive a single graph from the admitted collector reply.
 
+use std::collections::{HashMap, HashSet};
+
 use archkeel_admission::Ingested;
-use archkeel_facts::envelope::Facts;
+use archkeel_facts::envelope::{Evidence, Facts};
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 
-use super::{pair_cycles, part, profiles, DoorInventory, Graph, Origin};
+use super::{import_sets_for, pair_cycles, part, profiles, DoorInventory, Graph, Origin};
 use crate::constructs::Constructs;
-use crate::cycles::Cycle;
 use crate::door_reach::{self, TrojanHorses};
 use crate::edges::StaticFacades;
 use crate::gap_class::{self, Class};
-use crate::ids::{ModuleId, PackageId, Table};
 use crate::imports::{self, Import};
-use crate::modules::{self, Module, Package};
+use crate::modules;
 use crate::needs::Needs;
 use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::{coverage, cycles, edges, observed, topology};
-
-fn cycles_for_inputs(
-    modules: &Table<ModuleId, Module>,
-    packages: &Table<PackageId, Package>,
-    facts: &Facts,
-    settings: &Settings,
-    imports: &[Import],
-    configurations: Option<&[std::ops::Range<usize>]>,
-    static_facades: bool,
-) -> Vec<Cycle> {
-    if let Some(configurations) = configurations {
-        cycles::compiled(
-            modules,
-            packages,
-            &facts.files,
-            settings,
-            configurations.iter().map(|range| &imports[range.clone()]),
-            StaticFacades::Uniform(static_facades),
-        )
-    } else {
-        cycles::from_imports(
-            modules,
-            packages,
-            imports,
-            settings,
-            StaticFacades::Uniform(static_facades),
-        )
-    }
-}
 
 impl Graph {
     /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
@@ -107,18 +78,17 @@ impl Graph {
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let static_facades = analysis.static_facade_reexports;
-        let cycles = cycles_for_inputs(
+        let cycle_sets = import_sets_for(&split.imports, configuration_imports.as_deref())
+            .map(|[(_, config), (_, extra)]| config.iter().chain(extra));
+        let cycles = cycles::compiled(
             &modules,
             &packages,
-            facts,
             &settings,
-            &split.imports,
-            configuration_imports.as_deref(),
-            static_facades,
+            cycle_sets,
+            StaticFacades::Uniform(static_facades),
         );
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
-        let names: std::collections::HashSet<&str> =
-            modules.iter().map(|(_, module)| module.name()).collect();
+        let names: HashSet<&str> = modules.iter().map(|(_, module)| module.name()).collect();
         let classes = gap_class::classes(&facts.coverage, &names);
         let whole = classes.iter().filter(|c| **c == Class::Whole).count();
         let live_target = match settings.producer() {
@@ -195,11 +165,64 @@ impl Graph {
     }
 }
 
-/// The written imports that each build compiles as they stand. They can show a violation. The
-/// missing compiler inventory still holds each rule, so they give no PASS.
-fn written_imports(facts: &Facts, analysis: AnalysisCapabilities) -> Vec<Import> {
+fn covered_key<'a>(
+    import: &'a Import,
+    site: &'a Evidence,
+    line: i64,
+) -> (&'a str, &'a str, Option<&'a str>, &'a str, i64) {
+    (
+        import.source_module(),
+        import.target_module(),
+        import.symbol().filter(|name| *name != "*"),
+        site.file.as_str(),
+        line,
+    )
+}
+
+/// Written imports from the syntax survey; when compiler facts exist, keep only module-level
+/// imports omitted from every compiler configuration (AD-2406, #3263).
+fn written_imports(
+    facts: &Facts,
+    analysis: AnalysisCapabilities,
+    projected: Option<(&[Import], &HashMap<&str, &Evidence>)>,
+) -> Vec<Import> {
     let mut found = imports::split(facts, analysis.target_marks, std::iter::empty()).imports;
     found.retain(|import| import.written_binding() == Some(true));
+    let Some((projected, evidence)) = projected else {
+        return found;
+    };
+    found.retain(|import| import.published.module_level);
+    let mut covered = HashSet::new();
+    for import in projected.iter().filter(|import| import.written_name()) {
+        for site in import
+            .evidence()
+            .iter()
+            .filter_map(|id| evidence.get(id.as_str()))
+        {
+            let lines = site.line..=site.end_line.max(site.line);
+            covered.extend(lines.map(|line| covered_key(import, site, line)));
+        }
+    }
+    // Syntax facade hops and their resolved targets share `(source_module, evidence_id)`.
+    let mut covered_sites: HashMap<String, HashSet<&str>> = HashMap::new();
+    for import in &found {
+        for site in import
+            .evidence()
+            .iter()
+            .filter_map(|id| evidence.get(id.as_str()))
+            .filter(|site| covered.contains(&covered_key(import, site, site.line)))
+        {
+            covered_sites
+                .entry(import.source_module().to_owned())
+                .or_default()
+                .insert(site.id.as_str());
+        }
+    }
+    found.retain(|import| {
+        !covered_sites
+            .get(import.source_module())
+            .is_some_and(|ids| import.evidence().iter().any(|id| ids.contains(id.as_str())))
+    });
     found
 }
 
@@ -213,10 +236,20 @@ fn import_inputs(
         let mut split = imports::Split::default();
         let ranges = match doors {
             Some(doors) if doors.configurations().next().is_none() => {
-                split.imports = written_imports(facts, analysis);
+                split.imports = written_imports(facts, analysis, None);
                 std::iter::once(0..split.imports.len()).collect()
             }
-            Some(doors) => doors.project(facts, &mut split.imports),
+            Some(doors) => {
+                let evidence: HashMap<&str, &Evidence> = facts
+                    .evidence
+                    .iter()
+                    .map(|site| (site.id.as_str(), site))
+                    .collect();
+                let ranges = doors.project(facts, &evidence, &mut split.imports);
+                let extra = written_imports(facts, analysis, Some((&split.imports, &evidence)));
+                split.imports.extend(extra);
+                ranges
+            }
             None => Vec::new(),
         };
         (split, Some(ranges))

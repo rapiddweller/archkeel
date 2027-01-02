@@ -12,7 +12,6 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
 
 use crate::edges::{Edge, Level, StaticFacades};
@@ -68,17 +67,16 @@ impl Cycle {
 /// The edges and the measured condensation of one level.
 pub(crate) type LevelGraph<'a> = (&'a Measured, &'a [Edge]);
 
-pub(crate) fn compiled<'a>(
+pub(crate) fn compiled<'a, I: IntoIterator<Item = &'a Import> + Clone>(
     modules: &Table<ModuleId, Module>,
     packages: &Table<PackageId, Package>,
-    files: &[FileFact],
     settings: &crate::settings::Settings,
-    configurations: impl Iterator<Item = &'a [Import]>,
+    configurations: impl Iterator<Item = I>,
     facades: StaticFacades<'_>,
 ) -> Vec<Cycle> {
-    let module_packages: HashMap<&str, &str> = files
+    let module_packages: HashMap<&str, &str> = modules
         .iter()
-        .map(|file| (file.module.as_str(), file.package.as_str()))
+        .filter_map(|(_, row)| Some((row.name(), packages.get(row.package())?.name())))
         .collect();
     let mut found = Vec::new();
     for imports in configurations {
@@ -101,14 +99,13 @@ pub(crate) fn from_imports(
     settings: &crate::settings::Settings,
     facades: StaticFacades<'_>,
 ) -> Vec<Cycle> {
-    let module_packages: HashMap<&str, &str> = modules
-        .iter()
-        .filter_map(|(_, row)| Some((row.name(), packages.get(row.package())?.name())))
-        .collect();
-    let (me, pe) = crate::edges::for_cycles(&module_packages, imports, settings, facades);
-    let mm = crate::topology::modules(modules, &me, &[]);
-    let pm = crate::topology::packages(packages, &pe);
-    cycles(modules, packages, (&mm, &me), (&pm, &pe))
+    compiled(
+        modules,
+        packages,
+        settings,
+        std::iter::once(imports),
+        facades,
+    )
 }
 
 /// The module cycles and the package cycles, sorted by id.

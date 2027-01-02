@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use archkeel_facts::door::{Binding, Site, UnresolvedCause, Use, WrittenSites};
-use archkeel_facts::envelope::Facts;
+use archkeel_facts::envelope::{Evidence, Facts};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{ImportFact, Section};
 
@@ -87,13 +87,18 @@ impl DoorInventory {
         self.configurations().flat_map(|(_, sites)| sites)
     }
 
-    pub(crate) fn project(&self, facts: &Facts, output: &mut Vec<Import>) -> Vec<Range<usize>> {
+    pub(crate) fn project(
+        &self,
+        facts: &Facts,
+        evidence: &HashMap<&str, &Evidence>,
+        output: &mut Vec<Import>,
+    ) -> Vec<Range<usize>> {
         let packages: HashMap<&str, &str> = facts
             .files
             .iter()
             .map(|file| (file.module.as_str(), file.package.as_str()))
             .collect();
-        let reexports = ReexportIndex::of(facts);
+        let reexports = ReexportIndex::of(facts, evidence);
         let for_graph =
             |mut import: Import, is_entry: bool, publications: &HashSet<(&str, &str)>| {
                 if let Some(package) = packages.get(import.source_module()) {
@@ -236,7 +241,7 @@ fn is_door(used: &Use) -> bool {
 /// `facts.evidence`. When a line or span also contains a non-reexport import for the same pair,
 /// the match fails closed so a semantic dependency is never mistaken for a facade re-export.
 struct ReexportIndex<'a> {
-    evidence_loc: HashMap<&'a str, (&'a str, i64)>,
+    evidence: &'a HashMap<&'a str, &'a Evidence>,
     reexport_evds: HashSet<(&'a str, &'a str)>,
     non_reexport_evds: HashSet<(&'a str, &'a str)>,
     reexport_lines: HashSet<(&'a str, &'a str, &'a str, i64)>,
@@ -244,18 +249,9 @@ struct ReexportIndex<'a> {
 }
 
 impl<'a> ReexportIndex<'a> {
-    fn of(facts: &'a Facts) -> Self {
-        let mut evidence_span: HashMap<&'a str, (&'a str, i64, i64)> = HashMap::new();
-        let mut evidence_loc: HashMap<&'a str, (&'a str, i64)> = HashMap::new();
-        for evd in &facts.evidence {
-            evidence_span.insert(
-                evd.id.as_str(),
-                (evd.file.as_str(), evd.line, evd.end_line.max(evd.line)),
-            );
-            evidence_loc.insert(evd.id.as_str(), (evd.file.as_str(), evd.line));
-        }
+    fn of(facts: &'a Facts, evidence: &'a HashMap<&'a str, &'a Evidence>) -> Self {
         let mut index = Self {
-            evidence_loc,
+            evidence,
             reexport_evds: HashSet::new(),
             non_reexport_evds: HashSet::new(),
             reexport_lines: HashSet::new(),
@@ -266,16 +262,12 @@ impl<'a> ReexportIndex<'a> {
             _ => &[],
         });
         for record in records {
-            index.record(record, &evidence_span);
+            index.record(record);
         }
         index
     }
 
-    fn record(
-        &mut self,
-        record: &'a archkeel_facts::Record<ImportFact>,
-        evidence_span: &HashMap<&'a str, (&'a str, i64, i64)>,
-    ) {
+    fn record(&mut self, record: &'a archkeel_facts::Record<ImportFact>) {
         let data = record.payload().data();
         let is_reexport = matches!(record.payload(), ImportFact::Reexport(_)) || data.reexport;
         let source = data.source_module.as_str();
@@ -288,8 +280,11 @@ impl<'a> ReexportIndex<'a> {
         for evd_id in &record.evidence_ids {
             let id = evd_id.as_str();
             evds.insert((source, id));
-            if let Some(&(file, start, end)) = evidence_span.get(id) {
-                lines.extend((start..=end).map(|line| (source, target, file, line)));
+            if let Some(site) = self.evidence.get(id) {
+                let end = site.end_line.max(site.line);
+                lines.extend(
+                    (site.line..=end).map(|line| (source, target, site.file.as_str(), line)),
+                );
             }
         }
     }
@@ -308,8 +303,8 @@ impl<'a> ReexportIndex<'a> {
         {
             return true;
         }
-        self.evidence_loc.get(evd_id).is_some_and(|&(file, line)| {
-            let key = (source, target, file, line);
+        self.evidence.get(evd_id).is_some_and(|site| {
+            let key = (source, target, site.file.as_str(), site.line);
             self.reexport_lines.contains(&key) && !self.non_reexport_lines.contains(&key)
         })
     }
