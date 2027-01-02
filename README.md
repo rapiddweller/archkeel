@@ -139,7 +139,7 @@ The clock starts when the process starts. It excludes installation and builds.
 Validation ran separately with project builds disabled. The two test revisions returned
 FAIL for ArchKeel and UNKNOWN for the HTTPX draft.
 The HTTPX code-only run in the full comparison starts without the draft.
-Total includes all Explorer stores after the first search. Restart reuses them.
+Total includes all Explorer stores after the first search. A restart can reuse matching snapshots. A [contract change](ARCHITECTURE.md#the-137-line-counterexample) can trigger collection.
 
 We checked known callers of one function in each of seven projects. The timing columns
 below use `locate_core` in ArchKeel. The tools index different scopes.
@@ -151,7 +151,7 @@ below use `locate_core` in ArchKeel. The tools index different scopes.
 | [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) 0.12.1 | 40/43 | 3.99 s | 0.16 s | 12.9 ms |
 
 The sample measures caller recall for seven functions. Project-wide coverage is unknown.
-ArchKeel also checks contract rules and reports UNKNOWN when evidence is missing.
+ArchKeel reports UNKNOWN if missing evidence can change a rule outcome and no violation is proven for that rule.
 See the [seven projects and method](docs/comparison.md) and [commands and data](docs/comparison.json).
 
 ## How ArchKeel verifies architecture

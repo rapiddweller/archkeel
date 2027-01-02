@@ -1,6 +1,10 @@
 # The Python shell
 
-The Python shell in `src/archkeel` starts the core binary and presents its frame.
+The Python shell in `src/archkeel` starts the core binary. Commands can read a frame.
+For live Explorer sessions, [store selection](../../src/archkeel/explorer/publish/current_store.py)
+asks Core to check inputs and build missing or stale layers. Rust publishes the SQLite
+files. Python [pins and reads them](../../src/archkeel/explorer/snapshot/store.py).
+See [what survives a restart](../../ARCHITECTURE.md#what-survives-a-restart).
 The core calls eval, the only authority for architecture verdicts
 ([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md),
 [AD-2610](decisions/ad-2610-eval-owns-rule-verdicts.md)).
@@ -22,14 +26,14 @@ select the operations that start and manage the server.
 | `exchange` | Bind typed scan requests, run Core and check its replies. |
 | `git` | Read repository identity, file lists and objects. Prepare disposable scan copies. |
 | `delivery` | Share the exit table, verdict views, text labels and atomic file operations across clients. |
-| `explorer/snapshot` | Check source fingerprints, publish and lease immutable SQLite files and keep the rescan history. |
+| `explorer/snapshot` | Pin and read immutable SQLite files and keep the rescan history. |
 | `explorer/records` | Read records, match definitions, validate filters and bound pages. |
 | `explorer/verification` | Read findings, verdicts, windows and freshness. Preserve the historical verdict. |
 | `explorer/source` | Index files and call paths. Compare source trees and dependencies. |
 | `explorer/map` | Project elements and relations into a scoped map. |
 | `explorer/review` | Compare selected declarations with observed sites and present engineering views. |
-| `explorer/query` | Populate the index, dispatch reads and keep the caches of one generation. |
-| `explorer/publish` | Prepare a checked scan or a declared target for publication. |
+| `explorer/query` | Dispatch indexed reads and keep the caches of one generation. |
+| `explorer/publish` | Select a current store or request publication from Core for a live scan or target. |
 | `explorer/stories` | Request drafts from the model. Read, check and save stories against snapshot evidence. |
 | `explorer/draft` | Plan a first contract from the measured folders. Write a confirmed plan through the Contract Writer. |
 | `explorer/code` | Run live code and impact queries on a separate index. |
@@ -37,8 +41,8 @@ select the operations that start and manage the server.
 | `explorer/mcp` | Register tools and serve MCP sessions over standard input and output. |
 
 `archkeel` and `python -m archkeel.cli` start the CLI. `archkeel mcp` reads the options there and
-calls `explorer.mcp.server.main`. Only this command loads the MCP transport library. The CLI and
-MCP use `exchange.scan` and `explorer.publish.prepare`. MCP does not import the CLI.
+calls `explorer.mcp.server.main`. Only this command loads the MCP transport library. For live Explorer sessions, the CLI and
+MCP use `explorer.publish.prepare`. MCP does not import the CLI.
 
 ```text
 cli → explorer.http ─┐

@@ -5,8 +5,10 @@ The contract answers the first two questions. ArchKeel measures the third.
 Only Eval decides whether the evidence satisfies a binding rule.
 
 Evidence completeness and architecture conformity are independent. Collectors are not limited by
-contract rules: they extract the useful evidence that their tools can supply, and Eval requests only
-the precision a decision needs ([AD-4406](decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)).
+contract rules. [AD-4406](decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)
+permits observation beyond the contract. [AD-4454](decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md)
+requires a current consumer, a measured cost and a collection stage. Eval uses only
+the precision each decision needs.
 
 For implementation and review, start with the [product examples](../../PRODUCT.md)
 and [component responsibilities](../../ARCHITECTURE.md). Check the current rule before
@@ -58,6 +60,7 @@ Read each row from left to right. The last column names who owns the decision or
 | Decks and routing restrictions | `layer`, `layer_order`, `no_component_cycles` and their scope | Model derives the graph. [Eval](../../src/engine/eval/src/cycles.rs) checks the selected cycles. | The architect specifies prohibited relationships. Eval applies the rule as written. |
 | Scope of the survey | `scan` and the selected verification scope | [Collect](../../src/engine/collection/runner/.archkeel.json) selects production sources. Collectors record direct external bindings without surveying installed libraries. | Collect owns scope. Discovery can show tests without adding them to verification. |
 | Survey record / inspection notes | No list of observed calls in the contract | [FACTS](../../src/engine/facts/.archkeel.json) defines identities, sites, evidence and gaps. [Model](../../src/engine/model/.archkeel.json) derives relationships. | Language collectors supply evidence. Missing coverage cannot prove absence. |
+| Retained survey record | No new permission | [Store](../../src/engine/store/src/schema.rs) persists the Base snapshot and optional Code index. | A saved decision describes the contract and evidence at that time. |
 | Inspection decision / published result | Binding rules and approved premises | [Eval](../../src/engine/eval/.archkeel.json) decides. [Report](../../src/engine/report/.archkeel.json) publishes the result and supporting evidence. | Studio, CLI and MCP show the same decision. They do not decide again. |
 
 ## What can the inspector conclude?

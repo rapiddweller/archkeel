@@ -26,6 +26,8 @@ command implements each case. See the [CLI reference](docs/reference.md) for ava
 - **Review a patch.** Moving a call down one line by inserting a comment adds no violation.
   Adding a second identical forbidden call adds one. If six violations disappear and two
   appear, show both new violations even though the total fell by four.
+  Replacing one forbidden access with another also needs review at an unchanged
+  total. Show what changed, including the previous and current target.
 - **Review the evidence.** Distinguish new, existing, moved, changed, resolved and uncertain
   findings. Keep both locations when available. If a scan no longer covers the file or
   several matches are plausible, explain the uncertainty before claiming a resolution.
@@ -34,9 +36,20 @@ command implements each case. See the [CLI reference](docs/reference.md) for ava
   the new rule. A refactoring inside a component that preserves its commitments should
   require no contract maintenance. See the [current limit on reuse](ARCHITECTURE.md#the-137-line-counterexample).
 
-For a proposed improvement, identify the decision it makes easier and the counterexample
-that would disprove it. Measure time to the first useful answer, such as a caller with a
-source location. A faster empty result with less coverage fails that test.
+## How to judge an improvement
+
+1. **Trust the answer.** Prefer a visible gap to a false PASS. Keep identities, written
+   sites and coverage when simplifying the implementation.
+2. **Make the next change easier.** In a large project, start at a component, distinguish
+   direct modules from descendants, follow a caller to source and return to the same
+   scope. An agent should be able to retrieve the same evidence and permitted interface.
+3. **Measure the cost.** Time the first useful definition, caller and actionable finding,
+   then a repeated query and a contract edit. Record provider calls, peak memory and
+   store size. Compare equivalent inputs and evidence, including gaps and verdicts.
+   A faster empty result with less coverage fails that test.
+
+These priorities guide product trade-offs. They do not authorize a new dependency,
+a higher limit or a weaker gate.
 
 See [architecture and ownership](ARCHITECTURE.md) and the
 [guide to boundaries, interfaces and evidence](docs/architecture/boundaries-interfaces-evidence.md).

@@ -7,8 +7,10 @@ run `make core` first and use `uv run archkeel studio /path/to/repository`.
 Existing scripts can use `explore` as an alias.
 Omit the path to use the current repository, or use `--root PATH`. Do not combine both forms.
 Without a contract, the Explorer shows observed source and package groups. It does not write a
-contract. A project-specific schema file or a gap-free scan is not required to open it. UNKNOWN and partial
-coverage remain visible; they do not become a PASS.
+contract. A project-specific schema file or a gap-free scan is not required to open it. Discovery has no verdict.
+A candidate can help you navigate even when the runtime target is open. Check coverage
+before interpreting an empty result. In verification, inspect the rule that needs the
+missing evidence. See [evidence and decisions](../ARCHITECTURE.md#who-decides-what-is-known).
 
 Interactive Studio opens before the first source scan finishes. It shows
 the current step and elapsed time, then opens the workspace automatically.
