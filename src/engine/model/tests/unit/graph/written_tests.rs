@@ -277,6 +277,7 @@ fn written_import_record(
     id: &str,
     src: &str,
     tgt: &str,
+    symbol: Option<&str>,
     evd_id: &str,
     module_level: bool,
 ) -> archkeel_facts::Record<ImportFact> {
@@ -289,6 +290,7 @@ fn written_import_record(
     data.source_package = PackageName::new("app");
     data.target_module = ModuleName::new(tgt);
     data.target_package = PackageName::new("app");
+    data.symbol = symbol.map(str::to_owned);
     data.module_level_import = module_level;
     data.written_binding = Some(true);
     archkeel_facts::Record::fact(
@@ -336,12 +338,27 @@ fn written_cfg_fixture() -> archkeel_facts::envelope::Facts {
         evd("EVD-back", "app/plain.rs", 1, "use crate::cli::f;"),
     ];
     facts.sections = vec![Section::Imports(vec![
-        written_import_record("IMP-compiled", "app.cli", "app.other", "EVD-compiled", true),
-        written_import_record("IMP-cfg-use", "app.cli", "app.plain", "EVD-cfg-use", true),
+        written_import_record(
+            "IMP-compiled",
+            "app.cli",
+            "app.other",
+            Some("h"),
+            "EVD-compiled",
+            true,
+        ),
+        written_import_record(
+            "IMP-cfg-use",
+            "app.cli",
+            "app.plain",
+            Some("g"),
+            "EVD-cfg-use",
+            true,
+        ),
         written_import_record(
             "IMP-cfg-call",
             "app.cli",
             "app.plain",
+            Some("g"),
             "EVD-cfg-call",
             false,
         ),
@@ -419,4 +436,219 @@ fn compiler_facts_preserve_uncovered_module_level_written_imports_once() {
         .cycles()
         .iter()
         .any(|cycle| cycle.members() == ["app.cli", "app.plain"]));
+}
+
+fn same_line_compiled_sites() -> WrittenSites {
+    use archkeel_facts::door::Configuration;
+
+    let entry = |tgt: &str, name: &str, evd_id: &str, origin: Option<(&str, &str)>| Site {
+        source: "app.cli".into(),
+        target_kind: None,
+        other_crate: false,
+        evidence: evd_id.into(),
+        identity: None,
+        used: Use::Entry {
+            module: tgt.into(),
+            name: Some(name.into()),
+            identity: format!("{tgt}:{name}"),
+            prefix: false,
+            origin: origin.map(|(m, n)| (m.to_owned(), n.to_owned())),
+        },
+    };
+    WrittenSites {
+        complete: true,
+        unavailable: None,
+        platform_coverage: Vec::new(),
+        configurations: vec![Configuration {
+            name: "check".into(),
+            sites: vec![
+                entry("app.other", "h", "EVD-l1-other", None),
+                entry("app.plain", "a", "EVD-l2-plain-a", None),
+                Site {
+                    source: "app.cli".into(),
+                    target_kind: None,
+                    other_crate: true,
+                    evidence: "EVD-l3-serde".into(),
+                    identity: None,
+                    used: Use::External {
+                        krate: "serde".into(),
+                        identity: "serde::Serialize".into(),
+                        macro_path: None,
+                    },
+                },
+                entry("app.facade", "g", "EVD-l4-facade", Some(("app.plain", "g"))),
+                entry("app.plain", "a", "EVD-multi-span", None),
+            ],
+            ..Default::default()
+        }],
+    }
+}
+
+fn same_line_dedup_fixture() -> archkeel_facts::envelope::Facts {
+    use archkeel_facts::envelope::{Evidence, FileFact, Publication, Target};
+    use archkeel_facts::ids::{EvidenceId, PackageName};
+
+    let mut facts = written_cfg_fixture();
+    facts.files.push(FileFact::of(
+        ("app/facade.rs", "app.facade"),
+        false,
+        Some(false),
+        "EVD-compiled".into(),
+        Publication::ImportsOnly,
+    ));
+    let evd = |id: &str, line: i64, end_line: i64| Evidence {
+        id: EvidenceId::new(id),
+        file: "app/cli.rs".into(),
+        line,
+        end_line,
+        column: 1,
+        excerpt: String::new(),
+    };
+    facts.evidence = vec![
+        evd("EVD-l1-other", 1, 1),
+        evd("EVD-l1-plain-g", 1, 1),
+        evd("EVD-l2-plain-a", 2, 2),
+        evd("EVD-l2-plain-b", 2, 2),
+        evd("EVD-l3-serde", 3, 3),
+        evd("EVD-l3-winapi", 3, 3),
+        evd("EVD-l4-facade", 4, 4),
+        evd("EVD-l4-plain-k", 4, 4),
+        evd("EVD-multi-span", 6, 9),
+        evd("EVD-multi-a", 7, 7),
+        evd("EVD-multi-b", 8, 8),
+    ];
+    let rows = [
+        ("IMP-l1-other", "app.other", Some("h"), "EVD-l1-other"),
+        ("IMP-l1-plain-g", "app.plain", Some("g"), "EVD-l1-plain-g"),
+        ("IMP-l2-plain-a", "app.plain", Some("a"), "EVD-l2-plain-a"),
+        ("IMP-l2-plain-b", "app.plain", Some("b"), "EVD-l2-plain-b"),
+        ("IMP-l3-serde", "serde", None, "EVD-l3-serde"),
+        ("IMP-l3-winapi", "winapi", None, "EVD-l3-winapi"),
+        ("IMP-l4-facade", "app.facade", Some("g"), "EVD-l4-facade"),
+        (
+            "IMP-l4-plain-origin",
+            "app.plain",
+            Some("g"),
+            "EVD-l4-facade",
+        ),
+        ("IMP-l4-plain-k", "app.plain", Some("k"), "EVD-l4-plain-k"),
+        ("IMP-multi-a", "app.plain", Some("a"), "EVD-multi-a"),
+        ("IMP-multi-b", "app.plain", Some("b"), "EVD-multi-b"),
+    ];
+    facts.sections = vec![Section::Imports(
+        rows.iter()
+            .map(|&(id, tgt, sym, evd_id)| {
+                written_import_record(id, "app.cli", tgt, sym, evd_id, true)
+            })
+            .collect(),
+    )];
+    facts.imports = rows
+        .iter()
+        .map(|&(id, tgt, _, _)| match tgt {
+            "serde" | "winapi" => Target::External {
+                import_id: archkeel_facts::ids::FactId::new(id),
+                package: PackageName::new(tgt),
+            },
+            _ => Target::local(id, tgt, &format!("{}.rs", tgt.replace('.', "/"))),
+        })
+        .collect();
+    facts.written_sites = Some(same_line_compiled_sites());
+    facts
+}
+
+/// Same-line compiled imports must not drop uncovered `use` imports of another module, another
+/// symbol of the same module, or another external crate; compiled re-exports still cover their
+/// resolved origin target without leaking a bypass edge (#3263).
+#[test]
+fn same_line_dedup_keys_by_target_and_symbol_and_covers_reexport_origin() {
+    use crate::{Graph, Producer, Settings};
+
+    let facts = same_line_dedup_fixture();
+    let mut analysis = facts.analysis_capabilities();
+    analysis.written_sites_required = true;
+    let settings =
+        Settings::new("app".into(), Some(analysis), vec![]).with_producer(Producer::Trusted);
+    let graph = Graph::from_facts(&facts, analysis, settings, Default::default(), true)
+        .expect("graph derived");
+    let kept: Vec<_> = graph
+        .imports()
+        .iter()
+        .filter(|import| import.written_binding() == Some(true))
+        .map(Import::id)
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "IMP-l1-plain-g",
+            "IMP-l2-plain-b",
+            "IMP-l3-winapi",
+            "IMP-l4-plain-k",
+            "IMP-multi-b",
+        ]
+    );
+}
+
+/// `cycles_of_components` and `shortest_import_chains` both read the preserved written tail slice
+/// alongside each compiler configuration without duplicating imports or shifting indices (#3263).
+#[test]
+fn component_cycles_and_shortest_chains_include_preserved_written_tail() {
+    use std::collections::BTreeSet;
+
+    use archkeel_contract::testing::{node, tree};
+    use serde_json::json;
+
+    use crate::{
+        cycles_of_components, shortest_import_chains, Graph, Model, ModuleSelection, Producer,
+        Settings,
+    };
+
+    let mut facts = written_cfg_fixture();
+    facts.files[0].rel_path = "cli/mod.rs".into();
+    facts.files[1].rel_path = "plain/mod.rs".into();
+    facts.files[2].rel_path = "other/mod.rs".into();
+    let mut analysis = facts.analysis_capabilities();
+    analysis.written_sites_required = true;
+    let settings =
+        Settings::new("app".into(), Some(analysis), vec![]).with_producer(Producer::Trusted);
+    let graph = Graph::from_facts(&facts, analysis, settings, Default::default(), true)
+        .expect("graph derived");
+
+    let mut root = node("root");
+    root["owns"] = json!([]);
+    let mut cli = node("cli");
+    cli["owns"] = json!(["cli/mod.rs"]);
+    let mut plain = node("plain");
+    plain["owns"] = json!(["plain/mod.rs"]);
+    let mut other = node("other");
+    other["owns"] = json!(["other/mod.rs"]);
+    let contract = tree(&[("", root), ("cli", cli), ("plain", plain), ("other", other)])
+        .expect("contract parsed");
+    let model = Model::of_directories(contract.comparison(), graph, None).expect("model built");
+
+    // `app.plain -> app.cli` (compiler) + `app.cli -> app.plain` (preserved tail) closes a cycle
+    // and resolves exact import indices in `graph.imports()`.
+    let cycles = cycles_of_components(&model);
+    assert_eq!(cycles.len(), 1);
+    assert_eq!(cycles[0].members(), ["cli", "plain"]);
+    let cycle_ids: Vec<_> = cycles[0].imports(&model).iter().map(|i| i.id()).collect();
+    assert!(cycle_ids.contains(&"IMP-cfg-use"));
+    assert_eq!(cycle_ids.len(), 2);
+
+    // `app.plain -> app.cli` (compiler) -> `app.cli -> app.other` (compiler) and
+    // `app.plain -> app.cli` (compiler) -> `app.cli -> app.plain` (preserved tail) -> check chain
+    // ending at `IMP-cfg-use`: `app.plain -> app.cli -> app.plain` has length 2 from `app.plain`
+    // when ending at `app.cli -> app.plain`, or `app.other`? Here `app.plain -> app.cli` +
+    // `app.cli -> app.other` checks compiler hop, and `ends = {IMP-cfg-use}` checks tail hop!
+    let ends: BTreeSet<&str> = BTreeSet::from(["IMP-cfg-use"]);
+    let chains = shortest_import_chains(
+        model.graph(),
+        ModuleSelection::Prefix("app.plain"),
+        &ends,
+        true,
+    );
+    let chain = chains.get("app.plain").expect("chain through tail import");
+    assert_eq!(chain.len(), 2);
+    assert_eq!(chain[0].source_module(), "app.plain");
+    assert_eq!(chain[0].target_module(), "app.cli");
+    assert_eq!(chain[1].id(), "IMP-cfg-use");
 }

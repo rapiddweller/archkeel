@@ -80,3 +80,9 @@ lists the unbuilt platform node.
 This narrows the platform exclusion above for written `use` and `mod` imports. Conditional calls and
 type paths under a platform condition remain outside this amendment pending a separate owner
 decision.
+
+Known limit: block-local `#[cfg(...)] use` items inside a function or block body (such as
+`pub fn f() { #[cfg(windows)] use crate::plain::g; }`) are not preserved when compiler facts are
+active, because `module_level_import` marks only module-level imports (`!block`) as required by
+call-witness admission. Keeping block-local `use` items requires a separate fact field or owner
+decision; see [known-limits.md](../../known-limits.md).

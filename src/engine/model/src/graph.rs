@@ -149,21 +149,7 @@ impl Graph {
     }
 
     pub(crate) fn import_sets(&self) -> impl Iterator<Item = [(usize, &[Import]); 2]> {
-        let tail = self
-            .configuration_imports
-            .as_deref()
-            .and_then(|ranges| ranges.last())
-            .map_or(self.imports.len(), |r| r.end);
-        let extra = (tail, &self.imports[tail..]);
-        self.configuration_imports
-            .iter()
-            .flatten()
-            .map(move |range| [(range.start, &self.imports[range.clone()]), extra])
-            .chain(
-                self.configuration_imports
-                    .is_none()
-                    .then_some([(0, self.imports.as_slice()), (self.imports.len(), &[][..])]),
-            )
+        import_sets_for(&self.imports, self.configuration_imports.as_deref())
     }
 
     /// The modules of the reply, in the order of the reply.
@@ -364,6 +350,25 @@ impl Graph {
     pub fn builtins(&self) -> &[String] {
         &self.builtins
     }
+}
+
+pub(crate) fn import_sets_for<'a>(
+    imports: &'a [Import],
+    configurations: Option<&'a [std::ops::Range<usize>]>,
+) -> impl Iterator<Item = [(usize, &'a [Import]); 2]> {
+    let tail = configurations
+        .and_then(|ranges| ranges.last())
+        .map_or(imports.len(), |range| range.end);
+    let extra = (tail, &imports[tail..]);
+    configurations
+        .into_iter()
+        .flatten()
+        .map(move |range| [(range.start, &imports[range.clone()]), extra])
+        .chain(
+            configurations
+                .is_none()
+                .then_some([(0, imports), (imports.len(), &[][..])]),
+        )
 }
 
 fn add_reexport_facades<'a>(

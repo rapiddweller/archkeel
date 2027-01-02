@@ -107,7 +107,7 @@ pub(crate) struct Builder {
     pub(crate) symbols: Vec<Record<SymbolFact>>,
     pub(crate) body_callers: BTreeSet<FactId>,
     pub(crate) targets: Vec<Target>,
-    pub(crate) seen: BTreeSet<ImportKey>,
+    pub(crate) seen: BTreeMap<ImportKey, bool>,
     /// The manifests of the crates: each is a module that holds the declared dependencies.
     pub(crate) manifests: Vec<String>,
     /// The request leaves test scope out: a dev-dependency is then no edge.
@@ -129,6 +129,16 @@ pub(crate) struct Builder {
 }
 
 impl Builder {
+    /// Record an import key once; a later module-level `use` upgrades an earlier path.
+    pub(crate) fn record_import_key(&mut self, key: ImportKey, module_level: bool) -> bool {
+        let previous = self.seen.get(&key).copied();
+        if previous == Some(true) || (previous.is_some() && !module_level) {
+            return false;
+        }
+        self.seen.insert(key, module_level);
+        true
+    }
+
     pub(crate) fn with_exclude_tests(exclude_tests: bool) -> Self {
         Self {
             exclude_tests,

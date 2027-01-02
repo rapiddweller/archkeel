@@ -120,8 +120,19 @@ impl Builder {
             return;
         }
         self.unread_export(index, module, reference, &edge);
+        // Preserve module-level import status for `#[cfg(...)] use` through a facade (#3263)
+        // without marking the facade hop itself as a re-export, local binding, or glob.
+        let via = if reference.via.is_module_level() {
+            Via::Use {
+                binding: None,
+                reexport: false,
+                block: false,
+            }
+        } else {
+            Via::Path
+        };
         let path = Reference {
-            via: Via::Path,
+            via,
             ..reference.clone()
         };
         // One written path is one outcome.
@@ -163,13 +174,12 @@ impl Builder {
         if reference.unclear {
             return self.unclear((&module.module, &module.rel), reference, &edge.module);
         }
-        let form = "module";
         let key = (
             module.module.clone(),
             format!("module:{}", edge.module),
             reference.path.clone(),
         );
-        if !self.seen.insert(key) {
+        if !self.record_import_key(key, reference.via.is_module_level()) {
             self.ended += 1;
             return;
         }
@@ -180,7 +190,7 @@ impl Builder {
                 Part::Text(&module.module),
                 Part::Number(site.line),
                 Part::Number(site.column),
-                Part::Text(form),
+                Part::Text("module"),
                 Part::Text(&edge.module),
                 Part::Text(&reference.path),
             ],
@@ -217,14 +227,12 @@ fn module_record(
     identity: &str,
     evidence: String,
 ) -> Record<ImportFact> {
-    let (binding, reexport, block, glob) = match &reference.via {
+    let (binding, reexport, glob) = match &reference.via {
         Via::Use {
-            binding,
-            reexport,
-            block,
-        } => (binding.clone(), *reexport, *block, false),
-        Via::Glob { reexport, block } => (None, *reexport, *block, true),
-        Via::Path => (None, false, true, false),
+            binding, reexport, ..
+        } => (binding.clone(), *reexport, false),
+        Via::Glob { reexport, .. } => (None, *reexport, true),
+        Via::Path => (None, false, false),
     };
     let data = ImportData {
         source_module: ModuleName::new(&module.module),
@@ -240,7 +248,7 @@ fn module_record(
         specifier: Some(reference.path.clone()),
         relative_level: edge.level,
         reexport,
-        module_level_import: !block,
+        module_level_import: reference.via.is_module_level(),
         written_binding: Some(true),
         ..ImportData::statement()
     };

@@ -67,24 +67,25 @@ fn cycles_in(
     owners: &HashMap<&str, ComponentId>,
     sets: [(usize, &[Import]); 2],
 ) -> Vec<ComponentCycle> {
-    let owned: Vec<_> = sets
+    let owned: Vec<(usize, ComponentId, ComponentId)> = sets
         .into_iter()
-        .flat_map(|(offset, list)| {
-            list.iter()
+        .flat_map(|(offset, imports)| {
+            imports
+                .iter()
                 .enumerate()
-                .map(move |(i, imp)| (offset + i, imp))
+                .map(move |(index, import)| (offset + index, import))
         })
-        .filter_map(|(pos, import)| {
-            let from = *owners.get(import.source_module())?;
-            let to = *owners.get(import.target_module())?;
-            (from != to).then_some((pos, from, to))
+        .filter_map(|(position, import)| {
+            let source = *owners.get(import.source_module())?;
+            let target = *owners.get(import.target_module())?;
+            (source != target).then_some((position, source, target))
         })
         .collect();
-    let edges: BTreeSet<_> = owned
+    let edges: BTreeSet<(usize, usize)> = owned
         .iter()
         .map(|(_, source, target)| (source.index(), target.index()))
         .collect();
-    let edges: Vec<_> = edges.into_iter().collect();
+    let edges: Vec<(usize, usize)> = edges.into_iter().collect();
     let components = component_members(model.components().len(), &edges);
     let label = |id| Some(model.component_by_id(id)?.label().as_text().to_owned());
     components
@@ -92,15 +93,19 @@ fn cycles_in(
         .filter(|component| component.len() > 1)
         .map(|component| {
             let inside: BTreeSet<usize> = component.iter().copied().collect();
-            let mut members: Vec<String> =
-                component.iter().filter_map(|&i| label(id_of(i))).collect();
+            let mut members: Vec<String> = component
+                .iter()
+                .filter_map(|&index| label(id_of(index)))
+                .collect();
             members.sort();
             let links = owned
                 .iter()
-                .filter_map(|&(pos, source, target)| {
-                    (inside.contains(&source.index()) && inside.contains(&target.index()))
-                        .then(|| Some((pos, label(source)?, label(target)?)))
-                        .flatten()
+                .filter_map(|&(position, source, target)| {
+                    let both = inside.contains(&source.index()) && inside.contains(&target.index());
+                    if !both {
+                        return None;
+                    }
+                    Some((position, label(source)?, label(target)?))
                 })
                 .collect();
             ComponentCycle { members, links }

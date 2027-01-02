@@ -470,11 +470,28 @@ def test_repeated_path_keeps_the_macro_definition_open(
     ("cli", "expected"),
     [
         ("#[cfg(windows)]\nuse crate::plain::g;", "FAIL FAIL"),
+        ("#[cfg(windows)]\npub use crate::plain::g;", "FAIL FAIL"),
         ("#[cfg(windows)]\nmod win { use crate::plain::g; }", "FAIL FAIL"),
+        ("#[cfg(unix)] use crate::other::h; #[cfg(windows)] use crate::plain::g;", "FAIL FAIL"),
+        ("#[cfg(windows)] use crate::plain::g; pub fn f() { crate::other::h(); }", "FAIL FAIL"),
+        (
+            "#[cfg(windows)] pub fn f() { crate::plain::g(); }\n"
+            "#[cfg(windows)] mod win { use crate::plain::g; }",
+            "FAIL FAIL",
+        ),
         ("#[cfg(windows)]\npub fn f() { crate::plain::g(); }", "FAIL PASS"),
         ("#[cfg(windows)]\npub fn f(_: crate::plain::T) {}", "FAIL PASS"),
     ],
-    ids=["use", "inline mod with use", "call", "type path"],
+    ids=[
+        "use",
+        "pub use",
+        "inline mod with use",
+        "same line cfg use",
+        "same line cfg use beside call",
+        "path before cfg use",
+        "call",
+        "type path",
+    ],
 )
 def test_a_conditional_written_use_fails_with_compiler_facts(
     tmp_path: Path, core_binary: Path, cli: str, expected: str
@@ -486,10 +503,55 @@ def test_a_conditional_written_use_fails_with_compiler_facts(
         "other": "pub fn h() {}",
         "cli": cli,
     }
+    expected_other = "FAIL FAIL" if "crate::other::h" in cli else "PASS PASS"
     assert _direct_rules(tmp_path, core_binary, files, "cli>plain", "cli>other") == {
         "cli>plain": expected,
-        "cli>other": "PASS PASS",
+        "cli>other": expected_other,
     }
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    ("facade", "cli", "forbidden", "expected"),
+    [
+        (
+            "pub use crate::plain::g;",
+            "#[cfg(windows)]\nuse crate::facade::g;",
+            "cli>facade",
+            "FAIL FAIL",
+        ),
+        (
+            "pub use crate::plain as p;",
+            "#[cfg(windows)]\nuse crate::facade::p::g;",
+            "cli>facade",
+            "FAIL FAIL",
+        ),
+        (
+            "pub use crate::plain::g;",
+            "use crate::facade::g;\npub fn f() { g(); }",
+            "cli>plain",
+            "UNKNOWN PASS",
+        ),
+    ],
+    ids=["cfg item reexport", "cfg module reexport", "compiled reexport keeps facade boundary"],
+)
+def test_a_conditional_use_through_facade_keeps_the_facade_edge_with_compiler_facts(
+    tmp_path: Path,
+    core_binary: Path,
+    facade: str,
+    cli: str,
+    forbidden: str,
+    expected: str,
+) -> None:
+    """#3263: `#[cfg(windows)] use` through a facade keeps the facade edge, while compiled
+    re-exports do not leak a bypass edge to the underlying origin module."""
+    files = {
+        "lib": "pub mod cli; pub mod facade; pub mod plain;",
+        "plain": "pub fn g() {}",
+        "facade": facade,
+        "cli": cli,
+    }
+    assert _direct_rules(tmp_path, core_binary, files, forbidden) == {forbidden: expected}
 
 
 @needs_rustc_dev

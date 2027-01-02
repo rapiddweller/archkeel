@@ -841,3 +841,72 @@ fn cross_crate_module_level_import_flag_distinguishes_use_from_path() {
         vec![false]
     );
 }
+
+/// Regression (#3263): an earlier `Via::Path` of the same path must not suppress a later
+/// module-level `use` (both intra-crate and cross-crate).
+#[test]
+fn earlier_path_does_not_suppress_later_module_level_use() {
+    let intra = [
+        APP_MANIFEST,
+        ("crates/app/src/lib.rs", "mod a;\nmod b;\n"),
+        ("crates/app/src/b.rs", "pub fn make() {}\n"),
+        (
+            "crates/app/src/a.rs",
+            "#[cfg(windows)] pub fn f() { crate::b::make(); }\n#[cfg(windows)] mod other { use crate::b::make; }\n",
+        ),
+    ];
+    let intra_flags: Vec<bool> = run(&intra, false)
+        .imports
+        .iter()
+        .map(|record| record.payload().data())
+        .filter(|data| {
+            data.source_module.as_str() == "ns.app.a" && data.target_module.as_str() == "ns.app.b"
+        })
+        .map(|data| data.module_level_import)
+        .collect();
+    assert_eq!(intra_flags, [false, true]);
+
+    let cross_a = "#[cfg(windows)] pub fn f() { base::hidden::own(); }\n#[cfg(windows)] mod other { use base::hidden::own; }\n";
+    let cross_flags: Vec<bool> = run(&reexporting(cross_a), false)
+        .imports
+        .iter()
+        .map(|record| record.payload().data())
+        .filter(|data| {
+            data.source_module.as_str() == "ns.app.a"
+                && data.target_module.as_str() == "ns.base.hidden"
+        })
+        .map(|data| data.module_level_import)
+        .collect();
+    assert_eq!(cross_flags, [false, true]);
+}
+
+/// Regression (#3263): `written_module` preserves `module_level_import` on facade hops of a
+/// module-level `use` without marking the facade hop as a re-export or binding.
+#[test]
+fn written_module_preserves_module_level_import_on_facade_use() {
+    for (a, facade_target) in [
+        (
+            "#[cfg(windows)]\nuse crate::hub::door::own;\n",
+            "ns.app.hub",
+        ),
+        (
+            "#[cfg(windows)]\nuse base::facade::web::own;\n",
+            "ns.base.facade",
+        ),
+    ] {
+        let facade_records: Vec<_> = run(&reexporting(a), false)
+            .imports
+            .into_iter()
+            .filter(|record| {
+                let data = record.payload().data();
+                data.source_module.as_str() == "ns.app.a"
+                    && data.target_module.as_str() == facade_target
+            })
+            .collect();
+        assert_eq!(facade_records.len(), 1, "{a}");
+        let data = facade_records[0].payload().data();
+        assert!(data.module_level_import, "{a}");
+        assert!(!data.reexport, "{a}");
+        assert!(data.binding.is_none(), "{a}");
+    }
+}

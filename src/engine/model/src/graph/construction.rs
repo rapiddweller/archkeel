@@ -4,58 +4,23 @@
 
 //! Derive a single graph from the admitted collector reply.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_admission::Ingested;
-use archkeel_facts::envelope::Facts;
+use archkeel_facts::envelope::{Evidence, Facts};
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 
-use super::{pair_cycles, part, profiles, DoorInventory, Graph, Origin};
+use super::{import_sets_for, pair_cycles, part, profiles, DoorInventory, Graph, Origin};
 use crate::constructs::Constructs;
-use crate::cycles::Cycle;
 use crate::door_reach::{self, TrojanHorses};
 use crate::edges::StaticFacades;
 use crate::gap_class::{self, Class};
-use crate::ids::{ModuleId, PackageId, Table};
 use crate::imports::{self, Import};
-use crate::modules::{self, Module, Package};
+use crate::modules;
 use crate::needs::Needs;
 use crate::reason::Reason;
 use crate::settings::{Producer, Settings};
 use crate::{coverage, cycles, edges, observed, topology};
-
-fn cycles_for_inputs(
-    modules: &Table<ModuleId, Module>,
-    packages: &Table<PackageId, Package>,
-    facts: &Facts,
-    settings: &Settings,
-    imports: &[Import],
-    configurations: Option<&[std::ops::Range<usize>]>,
-    static_facades: bool,
-) -> Vec<Cycle> {
-    if let Some(configurations) = configurations {
-        let tail = configurations.last().map_or(imports.len(), |r| r.end);
-        let extra = &imports[tail..];
-        cycles::compiled(
-            modules,
-            packages,
-            &facts.files,
-            settings,
-            configurations
-                .iter()
-                .map(|range| imports[range.clone()].iter().chain(extra)),
-            StaticFacades::Uniform(static_facades),
-        )
-    } else {
-        cycles::from_imports(
-            modules,
-            packages,
-            imports,
-            settings,
-            StaticFacades::Uniform(static_facades),
-        )
-    }
-}
 
 impl Graph {
     /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
@@ -113,14 +78,14 @@ impl Graph {
         let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
         let package_measured = topology::packages(&packages, &package_edges);
         let static_facades = analysis.static_facade_reexports;
-        let cycles = cycles_for_inputs(
+        let cycle_sets = import_sets_for(&split.imports, configuration_imports.as_deref())
+            .map(|[(_, config), (_, extra)]| config.iter().chain(extra));
+        let cycles = cycles::compiled(
             &modules,
             &packages,
-            facts,
             &settings,
-            &split.imports,
-            configuration_imports.as_deref(),
-            static_facades,
+            cycle_sets,
+            StaticFacades::Uniform(static_facades),
         );
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
@@ -201,37 +166,62 @@ impl Graph {
     }
 }
 
+type CoveredKey<'a> = (&'a str, &'a str, Option<&'a str>, &'a str);
+
 /// Written imports from the syntax survey; when compiler facts exist, keep only module-level
 /// imports omitted from every compiler configuration (AD-2406, #3263).
 fn written_imports(
     facts: &Facts,
     analysis: AnalysisCapabilities,
-    projected: Option<&[Import]>,
+    projected: Option<(&[Import], &HashMap<&str, &Evidence>)>,
 ) -> Vec<Import> {
     let mut found = imports::split(facts, analysis.target_marks, std::iter::empty()).imports;
     found.retain(|import| import.written_binding() == Some(true));
-    let Some(projected) = projected else {
+    let Some((projected, evidence)) = projected else {
         return found;
     };
-    let evds: HashMap<_, _> = facts.evidence.iter().map(|e| (e.id.as_str(), e)).collect();
-    let mut covered = HashSet::new();
-    for import in projected.iter().filter(|i| i.written_name()) {
-        for evd in import
-            .evidence()
+    let mut covered: HashMap<CoveredKey<'_>, Vec<(i64, i64)>> = HashMap::new();
+    for import in projected.iter().filter(|import| import.written_name()) {
+        let origins = import
+            .reexport_chain()
             .iter()
-            .filter_map(|id| evds.get(id.as_str()))
-        {
-            let lines = evd.line..=evd.end_line.max(evd.line);
-            covered.extend(lines.map(|l| (import.source_module(), evd.file.as_str(), l)));
+            .filter_map(|hop| hop.rsplit_once('.'))
+            .map(|(module, name)| (module, Some(name)));
+        let targets = std::iter::once((import.target_module(), import.symbol())).chain(origins);
+        for (target, symbol) in targets {
+            for site in import
+                .evidence()
+                .iter()
+                .filter_map(|id| evidence.get(id.as_str()))
+            {
+                covered
+                    .entry((import.source_module(), target, symbol, site.file.as_str()))
+                    .or_default()
+                    .push((site.line, site.end_line.max(site.line)));
+            }
         }
     }
-    found.retain(|i| {
-        i.published.module_level
-            && !i.evidence().iter().any(|id| {
-                evds.get(id.as_str()).is_some_and(|e| {
-                    covered.contains(&(i.source_module(), e.file.as_str(), e.line))
-                })
-            })
+    let is_covered = |import: &Import, site: &Evidence| {
+        let symbol = import.symbol().filter(|name| *name != "*");
+        let key = (
+            import.source_module(),
+            import.target_module(),
+            symbol,
+            site.file.as_str(),
+        );
+        covered.get(&key).is_some_and(|spans| {
+            spans
+                .iter()
+                .any(|&(start, end)| site.line >= start && site.line <= end)
+        })
+    };
+    found.retain(|import| {
+        import.published.module_level
+            && !import
+                .evidence()
+                .iter()
+                .filter_map(|id| evidence.get(id.as_str()))
+                .any(|site| is_covered(import, site))
     });
     found
 }
@@ -250,8 +240,13 @@ fn import_inputs(
                 std::iter::once(0..split.imports.len()).collect()
             }
             Some(doors) => {
-                let ranges = doors.project(facts, &mut split.imports);
-                let extra = written_imports(facts, analysis, Some(&split.imports));
+                let evidence: HashMap<&str, &Evidence> = facts
+                    .evidence
+                    .iter()
+                    .map(|site| (site.id.as_str(), site))
+                    .collect();
+                let ranges = doors.project(facts, &evidence, &mut split.imports);
+                let extra = written_imports(facts, analysis, Some((&split.imports, &evidence)));
                 split.imports.extend(extra);
                 ranges
             }

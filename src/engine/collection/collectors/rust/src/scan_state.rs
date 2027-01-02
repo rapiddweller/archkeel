@@ -53,6 +53,16 @@ pub(crate) enum Via {
     Glob { reexport: bool, block: bool },
 }
 
+impl Via {
+    /// True for a module-level `use` or glob import (outside function or block bodies).
+    pub(crate) fn is_module_level(&self) -> bool {
+        matches!(
+            self,
+            Via::Use { block: false, .. } | Via::Glob { block: false, .. }
+        )
+    }
+}
+
 /// A place that the scan cannot read.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Concern {

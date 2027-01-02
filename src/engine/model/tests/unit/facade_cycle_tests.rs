@@ -329,8 +329,13 @@ fn written_sites_fixture() -> (archkeel_facts::envelope::Facts, WrittenSites) {
 #[test]
 fn rust_written_sites_project_reexports_deterministically_for_cycle_resolution() {
     let (facts, mut sites) = written_sites_fixture();
+    let evidence: std::collections::HashMap<&str, &archkeel_facts::envelope::Evidence> = facts
+        .evidence
+        .iter()
+        .map(|site| (site.id.as_str(), site))
+        .collect();
     let mut projected = Vec::new();
-    DoorInventory::read(&sites).project(&facts, &mut projected);
+    DoorInventory::read(&sites).project(&facts, &evidence, &mut projected);
     assert!(projected[0].is_reexport());
     assert!(!projected[1].is_reexport());
     assert!(module_cycles(&facts.files, &projected).is_empty());
@@ -366,7 +371,7 @@ fn rust_written_sites_project_reexports_deterministically_for_cycle_resolution()
         },
     });
     let mut cyclic_projected = Vec::new();
-    DoorInventory::read(&sites).project(&facts, &mut cyclic_projected);
+    DoorInventory::read(&sites).project(&facts, &evidence, &mut cyclic_projected);
     assert_eq!(
         module_cycles(&facts.files, &cyclic_projected),
         vec![vec!["native.pkg".to_owned(), "native.pkg.child".to_owned()]]
