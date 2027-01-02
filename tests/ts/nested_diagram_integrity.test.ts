@@ -9,7 +9,8 @@ import {
 } from "../../src/studio/src/workspace/expand-scopes.js";
 import { canExpandInPlace, parentFileCounts } from "../../src/studio/src/whiteboard/card-details.js";
 import { buildLayoutGraph, pageItems, planSearchReveal, searchScopeMatches } from "../../src/studio/src/whiteboard/layout.js";
-import { buildMapNodes } from "../../src/studio/src/whiteboard/nodes.tsx";
+import { mapEdge } from "../../src/studio/src/whiteboard/edges.tsx";
+import { buildMapNodes, groupZDepths } from "../../src/studio/src/whiteboard/nodes.tsx";
 import { bundleRelations } from "../../src/studio/src/whiteboard/relations.js";
 
 const EMPTY_COUNTS = {
@@ -593,4 +594,75 @@ test("Codex P2 5119406825 (Q21): bundled boundary stub search highlights and fit
   );
   assert.deepEqual(mixedPlan.expandGroups, [localLayer.id]);
   assert.deepEqual(new Set(mixedPlan.fitIds), new Set([localComp.id, authLayer.id, extStub.id]));
+});
+
+test("Codex P2 5120762415: group zIndex < edge zIndex < card zIndex holds at 3 nesting levels", () => {
+  const level1: StudioItem = { id: "component:l1", name: "l1", kind: "component", parent: "system" };
+  const level2: StudioItem = { id: "component:l1.l2", name: "l2", kind: "component", parent: level1.id };
+  const level3: StudioItem = { id: "component:l1.l2.l3", name: "l3", kind: "component", parent: level2.id };
+  const leafA: StudioItem = { id: "module:a", name: "a.py", kind: "module", parent: level3.id };
+  const leafB: StudioItem = { id: "module:b", name: "b.py", kind: "module", parent: level3.id };
+  const groups = [level1, level2, level3];
+  const items = new Map<string, StudioItem>([...groups, leafA, leafB].map(item => [item.id, item]));
+
+  const nodes = buildMapNodes({
+    layout: {
+      nodes: [
+        { id: level1.id, position: { x: 0, y: 0 }, width: 700, height: 500 },
+        { id: level2.id, parentId: level1.id, position: { x: 20, y: 80 }, width: 640, height: 390 },
+        { id: level3.id, parentId: level2.id, position: { x: 20, y: 80 }, width: 580, height: 280 },
+        { id: leafA.id, parentId: level3.id, position: { x: 20, y: 80 }, width: 180, height: 70 },
+        { id: leafB.id, parentId: level3.id, position: { x: 260, y: 80 }, width: 180, height: 70 },
+      ],
+      routes: new Map(),
+    },
+    response: { parent: "system", groups, stubs: [], scope_complete: true, coverage: { complete: true, truncated: false } },
+    items,
+    internal: new Map(),
+    layers: null,
+    collapsedSet: new Set(),
+    loadingIds: new Set(),
+    expandErrors: {},
+    positions: new Map(),
+    layoutKey: "explore:system",
+    neighborFocus: "all",
+    observed: false,
+    vertical: false,
+    reading: false,
+    matchingIds: new Set(),
+    hasSearch: false,
+  });
+
+  const { maxGroupDepth, edgeBaseZ, cardZIndex } = groupZDepths(groups, "system");
+  assert.equal(maxGroupDepth, 2);
+  assert.equal(edgeBaseZ, 3);
+  assert.equal(cardZIndex, 5);
+
+  const bundle = {
+    source: leafA,
+    target: leafB,
+    kind: "import" as const,
+    origin: "observed" as const,
+    relations: [{ id: "imp-1", source: leafA.id, target: leafB.id, kind: "import" as const, resolution: "resolved" }],
+  };
+  const noop = () => {};
+  const normalEdge = mapEdge(bundle, undefined, false, false, noop, false, null, edgeBaseZ);
+  const violationEdge = mapEdge(bundle, undefined, false, false, noop, true, null, edgeBaseZ);
+  const selectedEdge = mapEdge(bundle, undefined, true, false, noop, false, null, edgeBaseZ);
+
+  const groupZs = nodes.filter(node => node.type === "scopeGroup").map(node => node.zIndex ?? -1);
+  const cardZs = nodes.filter(node => node.type === "card").map(node => node.zIndex ?? -1);
+  const maxGroupZ = Math.max(...groupZs);
+  const minCardZ = Math.min(...cardZs);
+
+  assert.deepEqual(groupZs, [0, 1, 2]);
+  assert.equal(normalEdge.zIndex, 3);
+  assert.equal(violationEdge.zIndex, 4);
+  assert.equal(selectedEdge.zIndex, 4);
+  assert.deepEqual(cardZs, [5, 5]);
+  for (const edge of [normalEdge, violationEdge, selectedEdge]) {
+    const edgeZ = edge.zIndex ?? -1;
+    assert.ok(maxGroupZ < edgeZ, `expected group zIndex (${maxGroupZ}) < edge zIndex (${edgeZ})`);
+    assert.ok(edgeZ < minCardZ, `expected edge zIndex (${edgeZ}) < card zIndex (${minCardZ})`);
+  }
 });

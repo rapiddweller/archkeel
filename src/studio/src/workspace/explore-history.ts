@@ -95,15 +95,23 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   const expandRestoreJumpRef = useRef(0);
   // A jump can arrive between a commit and the effects of that commit. The ref is the newest jump, at once.
   const restoring = useRef<Visit<T> | null>(null);
+  const restoreNavRef = useRef<number | null>(null);
   const latestJump = useRef(0);
   const [shownJump, setShownJump] = useState(0);
   const enabled = active && workspace.artifact !== "target" && workspace.mode === "explore" && !!snapshot;
 
   useEffect(() => {
     restoring.current = null;
+    restoreNavRef.current = null;
     expandRestoreJumpRef.current = 0;
     activeVisitKeyRef.current = null;
   }, [visits]);
+
+  useEffect(() => {
+    if (enabled) return;
+    restoring.current = null;
+    restoreNavRef.current = null;
+  }, [enabled]);
 
   const updatePrefs = useEffectEvent((updater: DiagramViewPrefs | ((prev: DiagramViewPrefs) => DiagramViewPrefs)) => {
     if (!snapshot || !parent) return;
@@ -138,7 +146,8 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   const restore = useEffectEvent((event: PopStateEvent) => {
     const nextKey = typeof event.state === "string" ? event.state : null;
     const visit = nextKey ? visits.get(nextKey) : undefined;
-    if (!visit || !nextKey) return;
+    const targetParent = visit?.scope.at(-1)?.id;
+    if (!visit || !nextKey || !targetParent) return;
     // Capture the outgoing visit's live viewport before switching so pan-only edits
     // survive Back -> Forward even between same-scope visits that share a viewport key.
     const outgoingKey = activeVisitKeyRef.current;
@@ -159,15 +168,15 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     restoring.current = visit;
     latestJump.current += 1;
     setShownJump(latestJump.current);
-    const targetParent = visit.scope.at(-1)?.id;
     focusSelectorRef.current = visit.focusSelector;
     setScene({ snapshot, atlas: visit.atlas });
     setLayout({ snapshot, parent: targetParent, facet: visit.facet, mode: visit.mode });
     setPrefsState({ snapshot, parent: targetParent, prefs: clonePrefs(visit.prefs) });
-    if (visit.viewport && targetParent) {
+    if (visit.viewport) {
       workspace.setViewport(viewportKeyFor(targetParent, visit.facet, visit.files), visit.viewport);
     }
     workspace.restoreExplore(visit.scope, visit.selection, visit.facet, visit.hideTests, visit.files);
+    restoreNavRef.current = workspace.navigationVersion();
   });
 
   useEffect(() => {
@@ -180,39 +189,52 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     if (!enabled || status !== "ready" || shownJump !== latestJump.current) return;
     if (mode !== "diagram" && discovery && !discovery.inventory && !discovery.error) discovery.load();
     const visit = restoring.current;
+    let cancelledRestore = false;
     if (visit) {
-      const targetParent = visit.scope.at(-1)?.id;
-      if (targetParent && parent !== targetParent) return;
-      if (hideTests !== visit.hideTests) return;
-      if (levels?.kind === "component" && levels.files !== visit.files) {
-        levels.showFiles(visit.files);
-        return;
-      }
-      if (discovery && !discovery.error) {
-        if (focus !== visit.focus) return discovery.focusFile(visit.focus);
-        if (visit.focus && !discovery.inventory) return;
-      }
-      if (!sameIds(expandedIds, visit.expanded) && expandRestoreJumpRef.current !== shownJump) {
-        expandRestoreJumpRef.current = shownJump;
-        scopeExpansion.restore(visit.expanded);
-        return;
-      }
-      if (expandingCount > 0) return;
-      // Keep the restored visit aligned if an uncached reload failed so no spurious pushState runs.
-      if (!sameIds(expandedIds, visit.expanded)) {
-        visit.expanded = [...expandedIds];
-      }
-      restoring.current = null;
-      restoreTokenRef.current += 1;
-      const token = restoreTokenRef.current;
-      if (visit.viewport && parent) {
-        workspace.setViewport(viewportKeyFor(parent, facet, files), visit.viewport);
-        setViewportRestore({ token, snapshot, parent, facet, files, viewport: visit.viewport });
+      if (restoreNavRef.current !== null && workspace.navigationVersion() !== restoreNavRef.current) {
+        // A newer explicit workspace navigation superseded the in-flight restore.
+        restoring.current = null;
+        restoreNavRef.current = null;
+        cancelledRestore = true;
+        focusSelectorRef.current = null;
+        setLayout(undefined);
+        setPrefsState(undefined);
+        if (visit.atlas !== null) setScene({ snapshot, atlas: null });
       } else {
-        setViewportRestore(prev => (prev.token === 0 ? prev : { token: 0, viewport: null }));
+        const targetParent = visit.scope.at(-1)?.id;
+        if (targetParent && parent !== targetParent) return;
+        if (hideTests !== visit.hideTests) return;
+        if (levels?.kind === "component" && levels.files !== visit.files) {
+          levels.showFiles(visit.files);
+          return;
+        }
+        if (discovery && !discovery.error) {
+          if (focus !== visit.focus) return discovery.focusFile(visit.focus);
+          if (visit.focus && !discovery.inventory) return;
+        }
+        if (!sameIds(expandedIds, visit.expanded) && expandRestoreJumpRef.current !== shownJump) {
+          expandRestoreJumpRef.current = shownJump;
+          scopeExpansion.restore(visit.expanded);
+          return;
+        }
+        if (expandingCount > 0) return;
+        // Keep the restored visit aligned if an uncached reload failed so no spurious pushState runs.
+        if (!sameIds(expandedIds, visit.expanded)) {
+          visit.expanded = [...expandedIds];
+        }
+        restoring.current = null;
+        restoreNavRef.current = null;
+        restoreTokenRef.current += 1;
+        const token = restoreTokenRef.current;
+        if (visit.viewport && parent) {
+          workspace.setViewport(viewportKeyFor(parent, facet, files), visit.viewport);
+          setViewportRestore({ token, snapshot, parent, facet, files, viewport: visit.viewport });
+        } else {
+          setViewportRestore(prev => (prev.token === 0 ? prev : { token: 0, viewport: null }));
+        }
+        setFocusRestore({ token, snapshot, parent, target: visit.focusSelector });
+        return;
       }
-      setFocusRestore({ token, snapshot, parent, target: visit.focusSelector });
-      return;
     }
 
     // Do not record an in-flight lazy expansion until its child fetch settles.
@@ -220,6 +242,8 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
 
     const current = visits.get(history.state);
     const liveViewport = workspace.getViewport(viewportKeyFor(parent, facet, files));
+    const effectiveMode = cancelledRestore ? "diagram" : mode;
+    const effectiveAtlas = cancelledRestore ? null : atlas;
     if (
       current &&
       current.scope.at(-1)?.id === parent &&
@@ -227,23 +251,23 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       current.files === files &&
       current.selection?.id === selection?.id &&
       current.focus === focus &&
-      current.mode === mode &&
-      current.atlas === atlas &&
+      current.mode === effectiveMode &&
+      current.atlas === effectiveAtlas &&
       current.hideTests === hideTests &&
       sameIds(current.expanded, expandedIds)
     ) {
       if (typeof history.state === "string") activeVisitKeyRef.current = history.state;
-      if (liveViewport) current.viewport = liveViewport;
+      if (liveViewport && !cancelledRestore) current.viewport = liveViewport;
       return;
     }
-    if (current) {
+    if (current && !cancelledRestore) {
       const prevVp = workspace.getViewport(
         viewportKeyFor(current.scope.at(-1)?.id, current.facet, current.files),
       );
       if (prevVp) current.viewport = prevVp;
       if (focusSelectorRef.current) current.focusSelector = focusSelectorRef.current;
     }
-    const sameParent = current?.scope.at(-1)?.id === parent;
+    const sameParent = !cancelledRestore && current?.scope.at(-1)?.id === parent;
     if (!sameParent) {
       focusSelectorRef.current = null;
       setPrefsState(undefined);
@@ -263,8 +287,8 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
       facet,
       files,
       focus,
-      mode,
-      atlas,
+      mode: effectiveMode,
+      atlas: effectiveAtlas,
       hideTests,
       expanded: [...expandedIds],
       viewport: liveViewport,

@@ -272,6 +272,13 @@ function GroupCard({
   </div>;
 }
 
+/** Allocate manual React Flow z-index layers so groups < edges < cards at any nesting depth. */
+export function groupZDepths(groups: readonly StudioItem[], parent: string) {
+  const depths = groupDepthMap(groups, parent);
+  const maxGroupDepth = depths.size ? Math.max(...depths.values()) : 0;
+  return { depths, maxGroupDepth, edgeBaseZ: maxGroupDepth + 1, cardZIndex: maxGroupDepth + 3 };
+}
+
 export function buildMapNodes(args: {
   layout: Placement;
   response: Pick<MapResponse, "parent" | "groups" | "stubs" | "scope_complete" | "scope_truncated" | "coverage">;
@@ -298,9 +305,7 @@ export function buildMapNodes(args: {
   const outside = new Set(response.stubs.map(item => item.id));
   const labels = moduleLabels([...items.values()].filter(item => !item.path), reading);
   const placed = new Map(layout.nodes.map(node => [node.id, node]));
-  const depths = groupDepthMap(response.groups, response.parent);
-  const maxGroupDepth = depths.size ? Math.max(...depths.values()) : 0;
-  const cardZIndex = maxGroupDepth + 2;
+  const { depths, cardZIndex } = groupZDepths(response.groups, response.parent);
   const scopeComplete = response.scope_complete
     && response.scope_truncated !== true
     && response.coverage?.complete === true

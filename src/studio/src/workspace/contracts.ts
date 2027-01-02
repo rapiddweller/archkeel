@@ -178,6 +178,8 @@ export interface Workspace {
   facet: FacetId;
   hideTests: boolean;
   scopeExpansion: ScopeExpansion;
+  /** Monotonic counter incremented on every workspace navigation or selection command. */
+  navigationVersion(): number;
   restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId, hideTests: boolean, files?: boolean): void;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;

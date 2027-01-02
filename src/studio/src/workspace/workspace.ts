@@ -337,8 +337,7 @@ export function useWorkspace({
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
     facet: activeFacet, relationships, levels,
-    hideTests,
-    scopeExpansion,
+    hideTests, scopeExpansion, navigationVersion: () => modeSwitchRef.current,
     restoreExplore(chain, item, facet, filtered, nextFiles = false) {
       const owner = chain.at(-1);
       if (!owner || mode !== "explore") return;

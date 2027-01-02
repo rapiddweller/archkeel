@@ -10,7 +10,7 @@ import { mapEdge, mapEdgeTypes } from "./edges.js";
 import type { layerOverview } from "./layers.js";
 import { isWithin, pageItems, type LayoutOrientation } from "./layout.js";
 import { isDenseRelationCount, type Placement } from "../uml/placement.js";
-import { buildMapNodes, mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
+import { buildMapNodes, groupZDepths, mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
 import { bundleId } from "./relations.js";
 
 export type DiagramPageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean; hasScan: boolean };
@@ -114,6 +114,10 @@ export function DiagramCanvas({
     if (stubIds.has(candidate.target.id)) return "out";
     return null;
   }, [focusId, items, neighborFocus, response.groups, stubIds]);
+  const { edgeBaseZ } = useMemo(
+    () => groupZDepths(response.groups, response.parent),
+    [response.groups, response.parent],
+  );
   const edges = useMemo(() => {
     const moved = new Set<string>();
     for (const { id, position, parentId } of layout.nodes) {
@@ -129,9 +133,9 @@ export function DiagramCanvas({
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
       const muted = !focused && (highlighted !== null || (!layers && isDenseRelationCount(relations.length)));
-      return mapEdge(line, route, focused, muted, inspect, violations.has(`${source.id}\u0000${target.id}`), directionFor(line));
+      return mapEdge(line, route, focused, muted, inspect, violations.has(`${source.id}\u0000${target.id}`), directionFor(line), edgeBaseZ);
     });
-  }, [byId, directionFor, highlighted, hovered, inspect, layers, layout, matching, selectedEdge, selectedId, violations, relations]);
+  }, [byId, directionFor, edgeBaseZ, highlighted, hovered, inspect, layers, layout, matching, selectedEdge, selectedId, violations, relations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
   const focusSelected = () => {
     if (!selected || !fitView) return;
