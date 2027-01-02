@@ -29,32 +29,6 @@ class UnitCounts:
     declared_grants: int
 
 
-def _distinct_import_statements(rows: Sequence[Row]) -> int | None:
-    """Count distinct import statements; return None when statement identity is missing."""
-    keys: set[tuple[object, ...]] = set()
-    for row in rows:
-        part = row.get("part")
-        ev_id = row.get("evidence_id")
-        if isinstance(ev_id, str) and ev_id:
-            keys.add(("evd", part, ev_id))
-            continue
-        locs = row.get("locations")
-        if isinstance(locs, list) and locs and isinstance(locs[0], dict):
-            path = locs[0].get("path")
-            line = locs[0].get("line")
-            if (
-                isinstance(path, str)
-                and path
-                and isinstance(line, int)
-                and not isinstance(line, bool)
-                and line > 0
-            ):
-                keys.add(("loc", part, path, line))
-                continue
-        return None
-    return len(keys)
-
-
 def _site_evidence_ids(site: Row) -> tuple[str, ...]:
     ids = str_list(site.get("evidence_ids"))
     if ids:
@@ -132,7 +106,7 @@ def review_unit_counts(
     grant_count: int,
     db: sqlite3.Connection | None = None,
 ) -> UnitCounts:
-    """Count statements, imported names, call sites and declared grants separately."""
+    """Count imported names, call sites and grants; keep import statements None until published."""
     if not has_scan:
         return UnitCounts(
             import_statements=None,
@@ -150,15 +124,14 @@ def review_unit_counts(
     fine = [row for row in import_rows.values() if row.get("kind") in _FINE_IMPORT_KINDS]
     if import_rows and len(fine) == len(import_rows):
         imported_names: int | None = len(fine)
-        import_statements = _distinct_import_statements(fine)
     elif import_rows:
         imported_names = None
-        import_statements = None
     else:
         imported_names = 0
-        import_statements = 0
+    # Upstream Facts/Report does not publish distinct import-statement identity yet;
+    # `import_site` rows are not 1:1 with written import statements across languages or lines.
     return UnitCounts(
-        import_statements=import_statements,
+        import_statements=None,
         imported_names=imported_names,
         call_sites=call_sites,
         declared_grants=grant_count,

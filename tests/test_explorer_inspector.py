@@ -163,7 +163,7 @@ const partialZero = renderToStaticMarkup(createElement(RelationshipReview, {
       coverage: { complete: false, truncated: true, call_coverage_partial: true },
       counts: {
         drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
-        unresolved_sites: 0, import_statements: 2, imported_names: 3, call_sites: 2,
+        unresolved_sites: 0, import_statements: null, imported_names: 3, call_sites: 2,
         declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
       },
     },
@@ -171,7 +171,8 @@ const partialZero = renderToStaticMarkup(createElement(RelationshipReview, {
   selectedRelation: { kind: "call", kindLabel: "Call (call)", unresolvedTarget: false },
 }));
 assert.match(partialZero, /Broader pair context/);
-assert.match(partialZero, /Import statements<\/dt><dd>2<\/dd>/);
+assert.match(partialZero, /Import statements<\/dt><dd>not measured<\/dd>/);
+assert.doesNotMatch(partialZero, /Import statements<\/dt><dd>0<\/dd>/);
 assert.match(partialZero, /Imported names<\/dt><dd>3<\/dd>/);
 assert.match(partialZero, /Call sites<\/dt><dd>2<\/dd>/);
 assert.match(partialZero, /Declared grants<\/dt><dd>1<\/dd>/);
@@ -256,13 +257,15 @@ const completeZero = renderToStaticMarkup(createElement(RelationshipReview, {
       coverage: { complete: true, truncated: false, call_coverage_partial: false },
       counts: {
         drawn_relationships: 0, underlying_sites: 0, omitted_relationships: 0,
-        unresolved_sites: 0, import_statements: 0, imported_names: 0, call_sites: 0,
+        unresolved_sites: 0, import_statements: null, imported_names: 0, call_sites: 0,
         declared_grants: 1, unit: "relationships_and_sites", scope: "pair:consumer->provider",
       },
     },
   },
 }));
 assert.doesNotMatch(completeZero, /Partial coverage/);
+assert.match(completeZero, /Import statements<\/dt><dd>not measured<\/dd>/);
+assert.doesNotMatch(completeZero, /Import statements<\/dt><dd>0<\/dd>/);
 assert.match(completeZero, /No observed access sites in this scope\.<\/p>/);
 
 // External/unowned resolved target (no consumer/provider pair) never renders "for  → ".
@@ -428,6 +431,67 @@ assert.equal(outgoingEvidence({ resolution: "candidate", target: null }), "candi
 assert.equal(outgoingEvidence({ resolution: "unresolved", target: null }), "unknown");
 """
     subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, check=True)
+
+
+def test_review_unit_counts_never_reconstructs_import_statements() -> None:
+    from archkeel.explorer.review.unit_counts import review_unit_counts
+
+    # Python `import app.lib` + `app.lib.f()` emits multiple import_site rows; never reconstruct
+    # a written statement count from evidence IDs or line numbers.
+    module_member_use = review_unit_counts(
+        [
+            {
+                "relation_id": "imp:1",
+                "kind": "import_site",
+                "part": "py",
+                "evidence_id": "EVD-1",
+                "locations": [{"path": "use.py", "line": 1}],
+            },
+            {
+                "relation_id": "imp:2",
+                "kind": "import_site",
+                "part": "py",
+                "evidence_id": "EVD-2",
+                "locations": [{"path": "use.py", "line": 3}],
+            },
+        ],
+        [],
+        has_scan=True,
+        grant_count=1,
+    )
+    assert module_member_use.import_statements is None
+    assert module_member_use.imported_names == 2
+    assert module_member_use.declared_grants == 1
+
+    # Shared evidence_id or same-line distinct statements must also keep import_statements None.
+    same_line_and_grouped = review_unit_counts(
+        [
+            {
+                "relation_id": "imp:a",
+                "kind": "import_site",
+                "part": "py",
+                "evidence_id": "EVD-SHARED",
+                "locations": [{"path": "use.py", "line": 1}],
+            },
+            {
+                "relation_id": "imp:b",
+                "kind": "import_site",
+                "part": "py",
+                "locations": [{"path": "use.py", "line": 1}],
+            },
+        ],
+        [],
+        has_scan=True,
+        grant_count=0,
+    )
+    assert same_line_and_grouped.import_statements is None
+    assert same_line_and_grouped.imported_names == 2
+
+    # Even with zero observed import_site rows, import_statements remains None until published.
+    empty = review_unit_counts([], [], has_scan=True, grant_count=0)
+    assert empty.import_statements is None
+    assert empty.imported_names == 0
+    assert empty.call_sites == 0
 
 
 def _render_review(script: str) -> None:

@@ -20,8 +20,8 @@ import { useDesignData } from "./design-data.js";
 import { loadMapScope, useFacetSelection, useMapContents, useTestFilter, useNeighborFocus } from "./map-scope.js";
 import { resolveDescendantsState, useScopeDepth } from "./scope-depth.js";
 import {
-  designTargetForMode, exploreModeTargetSync, exploreScopeForMode, findMatchingDependency,
-  knownItemsMap, matchesRelationship, reconcileFacetSelection, relationshipContextFromBundle,
+  designTargetForMode, exploreModeTargetSync, exploreScopeForMode, knownItemsMap,
+  matchesRelationship, reconcileWorkspaceRelationship, relationshipContextFromBundle,
   relationshipContextFromEdge, relationshipContextFromPair, resolveExploreModeTarget,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
@@ -295,20 +295,17 @@ export function useWorkspace({
   const matchesBundle = useMemo<Workspace["matchesBundle"]>(() => relationshipContext
     ? line => line.relations.some(edge => matchesRelationship(edge, relationshipContext, items, design.scope?.contracts))
     : null, [relationshipContext, items, design.scope?.contracts]);
+  const previousFacetRef = useRef<FacetId | null>(null);
   useEffect(() => {
-    if (!relationshipContext || status === "loading") return;
-    if (mode === "design" && design.scope && !design.loading) {
-      const dep = findMatchingDependency(design.scope.dependencies, relationshipContext, items, design.scope.contracts);
-      if (dep && edge?.id !== dep.edge.id) {
-        setState(previous => ({ ...previous, edge: dep.edge, bundle: null }));
-      }
-    } else if (mode === "explore" && response) {
-      const kinds = facets.find(entry => entry.id === activeFacet)?.kinds ?? [];
-      const next = reconcileFacetSelection(response.edges, relationshipContext, edge, bundle, items, design.scope?.contracts, kinds);
-      if (next.edge !== edge || next.bundle !== bundle || next.context !== relationshipContext) {
-        setState(previous => ({ ...previous, edge: next.edge, bundle: next.bundle, relationshipContext: next.context }));
-      }
-    }
+    if (status === "loading") return;
+    const facetChanged = previousFacetRef.current !== null && previousFacetRef.current !== activeFacet;
+    previousFacetRef.current = activeFacet;
+    if (!relationshipContext) return;
+    const patch = reconcileWorkspaceRelationship({
+      mode, activeFacet, facetChanged, facets, response, designScope: design.scope, designLoading: design.loading,
+      relationshipContext, edge, bundle, items,
+    });
+    if (patch) setState(previous => ({ ...previous, ...patch }));
   }, [activeFacet, items, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);
 
   // Persist working context to sessionStorage once initial restoration has completed.

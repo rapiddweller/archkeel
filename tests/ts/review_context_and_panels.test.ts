@@ -7,9 +7,10 @@ import type { DesignScope } from "../../src/studio/src/design-model/contracts.js
 import { componentModel } from "../../src/studio/src/inspector/design/view-model.js";
 import type { MapEdge, StudioItem } from "../../src/studio/src/model/studio-model.js";
 import {
-  findMatchingMapEdge, matchesRelationship, reconcileFacetSelection, relationshipContextFromEdge,
-  relationshipContextFromPair,
+  findMatchingMapEdge, matchesRelationship, reconcileFacetSelection, reconcileWorkspaceRelationship,
+  relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
 } from "../../src/studio/src/workspace/relationship-context.js";
+import { facets } from "../../src/studio/src/workspace/workspace-state.js";
 import { aggregateSummary } from "../../src/studio/src/inspector/Relations.js";
 import {
   bundleCountSummary, endpointLabel, scopeCoverageNotice, selectedUnitCount,
@@ -76,17 +77,67 @@ test("relationship context preserves direction and ignores display_name-only col
     kind: "import_site", resolution: "local", scope_class: "internal", origin: "observed_static", drawn: true,
   };
   const impBundle = { source: runtime, target: io, kind: "imports", origin: "observed_static" as const, relations: [impEdge] };
-  const toCalls = reconcileFacetSelection([impEdge, modCall], ctx, null, impBundle, items, undefined, ["call"]);
+  const callBundle = { source: runtime, target: io, kind: "calls", origin: "observed_static" as const, relations: [modCall] };
+  const callCtx = relationshipContextFromBundle(callBundle, items);
+  const mapResponse = {
+    snapshot: "s1", parent: "system", view: "components" as const, items: [runtime, io], groups: [], scope_chain: [],
+    stubs: [], edges: [impEdge, modCall], next_cursor: null, total: 2, group_total: 0, stub_total: 0, edge_total: 2,
+    scope_complete: true,
+    scope_counts: {
+      internal: { drawn: 2, underlying: 2, not_drawn: 0 }, boundary: { drawn: 0, underlying: 0, not_drawn: 0 },
+      external: { drawn: 0, underlying: 0, not_drawn: 0 }, untargeted: { drawn: 0, underlying: 0, not_drawn: 0 },
+    },
+  };
+
+  // Keeping activeFacet === "imports" (no facet transition, e.g. Whiteboard local kind toggle)
+  // preserves an explicitly selected call bundle or call edge instead of discarding it.
+  const preservedBundle = reconcileFacetSelection(
+    [impEdge, modCall], callCtx, null, callBundle, items, undefined, ["import", "import_site"], false,
+  );
+  assert.equal(preservedBundle.bundle, callBundle);
+  assert.equal(preservedBundle.edge, null);
+  assert.equal(preservedBundle.context, callCtx);
+  assert.equal(reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "imports", facetChanged: false, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: callCtx, edge: null, bundle: callBundle, items,
+  }), null);
+  assert.equal(reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "imports", facetChanged: false, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: callCtx, edge: modCall, bundle: null, items,
+  }), null);
+
+  // Pair-only selection without an explicit edge/bundle still binds the active facet's matching edge.
+  const boundFromPair = reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "imports", facetChanged: false, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: pairCtx, edge: null, bundle: null, items,
+  });
+  assert.equal(boundFromPair?.edge?.id, "imp:run->store");
+  assert.equal(boundFromPair?.bundle, null);
+
+  // Real workspace facet transitions (imports -> calls -> structure) still reconcile selection.
+  const toCalls = reconcileFacetSelection([impEdge, modCall], ctx, null, impBundle, items, undefined, ["call"], true);
   assert.equal(toCalls.bundle, null);
   assert.equal(toCalls.edge?.id, "call:run->store");
   assert.equal(toCalls.context.relationId, "call:run->store");
   assert.equal(toCalls.context.kind, "call");
+  const workspaceToCalls = reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "calls", facetChanged: true, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: ctx, edge: null, bundle: impBundle, items,
+  });
+  assert.equal(workspaceToCalls?.bundle, null);
+  assert.equal(workspaceToCalls?.edge?.id, "call:run->store");
   const callsToStructure = reconcileFacetSelection(
-    [impEdge, modCall], toCalls.context, toCalls.edge, toCalls.bundle, items, undefined, [],
+    [impEdge, modCall], toCalls.context, toCalls.edge, toCalls.bundle, items, undefined, [], true,
   );
   assert.equal(callsToStructure.edge?.id, "call:run->store");
   assert.equal(callsToStructure.bundle, null);
-  const toStructure = reconcileFacetSelection([impEdge, modCall], pairCtx, null, null, items, undefined, []);
+  const bundleToStructure = reconcileWorkspaceRelationship({
+    mode: "explore", activeFacet: "structure", facetChanged: true, facets, response: mapResponse,
+    designScope: null, designLoading: false, relationshipContext: callCtx, edge: null, bundle: callBundle, items,
+  });
+  assert.equal(bundleToStructure?.bundle, null);
+  assert.equal(bundleToStructure?.edge, null);
+  const toStructure = reconcileFacetSelection([impEdge, modCall], pairCtx, null, null, items, undefined, [], true);
   assert.equal(toStructure.edge, null);
   assert.equal(toStructure.bundle, null);
 });

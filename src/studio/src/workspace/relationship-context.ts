@@ -1,6 +1,6 @@
-import type { ContractNodeView, DesignDependency } from "../design-model/contracts.js";
+import type { ContractNodeView, DesignDependency, DesignScope } from "../design-model/contracts.js";
 import type { MapEdge, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
-import type { ArchitectureTree, EdgeBundle, RelationshipContext, RelationshipSelection } from "./contracts.js";
+import type { ArchitectureTree, EdgeBundle, FacetId, RelationshipContext, RelationshipSelection } from "./contracts.js";
 
 export function knownItemsMap(
   tree: ArchitectureTree | null,
@@ -203,7 +203,8 @@ export function findMatchingMapEdge(
   );
 }
 
-// Keep the selected edge/bundle aligned with the active Explore facet without binding a random edge on Structure.
+// Reconcile Explore selection only on an actual workspace facet transition (or when no explicit
+// edge/bundle is selected yet), so Whiteboard-local kind overrides are preserved.
 export function reconcileFacetSelection(
   edges: readonly MapEdge[],
   context: RelationshipContext,
@@ -212,7 +213,11 @@ export function reconcileFacetSelection(
   items: ReadonlyMap<string, StudioItem>,
   contracts: ReadonlyMap<string, ContractNodeView> | undefined,
   kinds: readonly string[],
+  facetChanged = true,
 ): { edge: MapEdge | null; bundle: EdgeBundle | null; context: RelationshipContext } {
+  if (!facetChanged && (edge !== null || bundle !== null)) {
+    return { edge, bundle, context };
+  }
   if (kinds.length === 0) {
     if (bundle) return { edge: null, bundle: null, context };
     if (edge && context.relationId && edge.id === context.relationId) return { edge, bundle: null, context };
@@ -226,6 +231,36 @@ export function reconcileFacetSelection(
     ? { ...context, relationId: nextEdge.id, kind: nextEdge.kind }
     : context;
   return { edge: nextEdge, bundle: null, context: nextContext };
+}
+
+export function reconcileWorkspaceRelationship(input: {
+  mode: "design" | "explore";
+  activeFacet: FacetId;
+  facetChanged: boolean;
+  facets: readonly { readonly id: FacetId; readonly kinds: readonly string[] }[];
+  response: MapResponse | null;
+  designScope: DesignScope | null;
+  designLoading: boolean;
+  relationshipContext: RelationshipContext;
+  edge: MapEdge | null;
+  bundle: EdgeBundle | null;
+  items: ReadonlyMap<string, StudioItem>;
+}): { edge: MapEdge | null; bundle: EdgeBundle | null; relationshipContext: RelationshipContext } | null {
+  const { mode, activeFacet, facetChanged, facets, response, designScope, designLoading, relationshipContext, edge, bundle, items } = input;
+  if (mode === "design" && designScope && !designLoading) {
+    const dep = findMatchingDependency(designScope.dependencies, relationshipContext, items, designScope.contracts);
+    return dep && edge?.id !== dep.edge.id ? { edge: dep.edge, bundle: null, relationshipContext } : null;
+  }
+  if (mode === "explore" && response) {
+    const kinds = facets.find(entry => entry.id === activeFacet)?.kinds ?? [];
+    const next = reconcileFacetSelection(
+      response.edges, relationshipContext, edge, bundle, items, designScope?.contracts, kinds, facetChanged,
+    );
+    if (next.edge !== edge || next.bundle !== bundle || next.context !== relationshipContext) {
+      return { edge: next.edge, bundle: next.bundle, relationshipContext: next.context };
+    }
+  }
+  return null;
 }
 
 function hasComponentChildren(tree: ArchitectureTree | null, item: StudioItem): boolean {

@@ -67,7 +67,7 @@ def test_pair_review_query_separates_statements_names_calls_and_grants(tmp_path:
         snap, root, "relationship_review", {"consumer": "consumer", "provider": "provider"}
     )
     counts = full["counts"]
-    assert counts["import_statements"] == 2
+    assert counts["import_statements"] is None
     assert counts["imported_names"] == 3
     assert counts["call_sites"] == 2
     assert counts["declared_grants"] == 1
@@ -90,7 +90,7 @@ def test_pair_review_query_separates_statements_names_calls_and_grants(tmp_path:
     assert partial["truncated"] is True
     assert partial["next_cursor"] is not None
     assert len(partial["observed_accesses"]) == 2
-    assert partial["counts"]["import_statements"] == 2
+    assert partial["counts"]["import_statements"] is None
     assert partial["counts"]["imported_names"] == 3
     assert partial["counts"]["call_sites"] == 2
     assert partial["counts"]["declared_grants"] == 1
@@ -179,7 +179,7 @@ def test_unit_counts_exclude_inferred_receiver_fail_closed_mixed_imports_and_cou
     rx_reply = query(
         rx_db, tmp_path, "relationship_review", {"consumer": "consumer", "provider": "provider"}
     )
-    assert rx_reply["counts"]["import_statements"] == 0
+    assert rx_reply["counts"]["import_statements"] is None
     assert rx_reply["counts"]["imported_names"] == 0
     assert rx_reply["counts"]["call_sites"] == 0
 
@@ -376,7 +376,8 @@ def test_pair_inspector_leads_with_selected_evidence_and_matches_query_identitie
         # Broader pair context shows separate counts, Eval findings and matching published IDs.
         broader_text = page.evaluate(f"document.querySelector({json.dumps(broader)}).innerText")
         assert "Broader pair context" in broader_text
-        assert "Import statements\n2" in broader_text
+        assert "Import statements\nnot measured" in broader_text
+        assert "Import statements\n0" not in broader_text
         assert "Imported names\n3" in broader_text
         assert "Call sites\n2" in broader_text
         assert "Declared grants\n1" in broader_text
@@ -395,6 +396,40 @@ def test_pair_inspector_leads_with_selected_evidence_and_matches_query_identitie
             f"document.querySelector({json.dumps(sel)})?.dataset.selectedKind !== 'call'",
             timeout=10,
         )
+
+        # 4. Whiteboard local kind toggle while workspace activeFacet stays "imports":
+        # selecting the call edge must keep it selected (never overwritten by imports).
+        calls_btn = 'button[data-filter-kind="calls"]'
+        imports_btn = 'button[data-filter-kind="imports"]'
+        page.evaluate(f"document.querySelector({json.dumps(calls_btn)}).click()")
+        page.wait(
+            f"document.querySelector({json.dumps(calls_btn)})"
+            "?.getAttribute('aria-pressed') === 'true'",
+            timeout=10,
+        )
+        page.evaluate(f"document.querySelector({json.dumps(imports_btn)}).click()")
+        page.wait(
+            f"document.querySelector({json.dumps(imports_btn)})"
+            "?.getAttribute('aria-pressed') === 'false'",
+            timeout=10,
+        )
+        page.wait("document.querySelectorAll('.react-flow__edge').length >= 1", timeout=15)
+        page.evaluate(
+            "document.querySelector('.react-flow__edge')"
+            ".dispatchEvent(new MouseEvent('click', {bubbles: true}))"
+        )
+        page.wait("document.querySelector('[aria-label=\"Published relationship\"]') !== null")
+        page.evaluate(
+            'document.querySelector(\'[aria-label="Published relationship"]'
+            " button[data-relation-id]').click()"
+        )
+        page.wait(
+            f"document.querySelector({json.dumps(sel)})?.dataset.selectedKind === 'call'",
+            timeout=10,
+        )
+        local_call_text = page.evaluate(f"document.querySelector({json.dumps(sel)}).innerText")
+        assert "2 call sites" in local_call_text
+        assert "import_site" not in local_call_text
 
 
 @pytest.mark.usefixtures("studio_assets")
