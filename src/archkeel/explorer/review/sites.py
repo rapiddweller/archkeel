@@ -130,6 +130,7 @@ def _interface_evidence(
 
 
 WRITTEN_ACCESS = "written_access"
+MODULE_SOURCE_SQL = "(source LIKE 'module:%' OR source LIKE 'module@%')"
 # `source_call` rows mirror `CallFact` navigation candidates without an independent `fact_id`;
 # `call` rows already carry Eval conformance and findings for those sites.
 _SITE_KINDS = ("import_site", "inferred_receiver", "call")
@@ -173,7 +174,7 @@ def _site_rows(
     ).fetchall()
     if rows:
         return rows
-    imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *ep_clauses])
+    imp_where = " AND ".join(["kind='import'", MODULE_SOURCE_SQL, *ep_clauses])
     return db.execute(
         f"SELECT {cols} FROM relation WHERE {imp_where} ORDER BY id", ep_qp
     ).fetchall()

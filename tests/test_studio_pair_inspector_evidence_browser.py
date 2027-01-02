@@ -382,6 +382,180 @@ def test_relationship_review_fails_closed_on_uncovered_coarse_imports_alongside_
     assert real_reply["counts"]["import_statements"] is None
 
 
+def test_relationship_review_multipart_coarse_open_submodule_and_truncated_part_isolation(
+    tmp_path: Path, native_schema: str
+) -> None:
+    pair = {"consumer": "consumer", "provider": "provider"}
+
+    # 1. Multi-part `module@["py","c"] -> module@["py","p"]` coarse import + call -> None (not 0).
+    mp_db = tmp_path / "multipart_coarse.sqlite"
+    with sqlite3.connect(mp_db) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:consumer", "consumer"), ("component:provider", "provider")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,part,language,body) "
+            "VALUES (?,?,'module',?,?,?,'python','{}')",
+            [
+                ('module@["py","c"]', "c", "component:consumer", "c.py", "py"),
+                ('module@["py","p"]', "p", "component:provider", "p.py", "py"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+            "VALUES ('imp:mp','module@[\"py\",\"c\"]','module@[\"py\",\"p\"]','import','py',"
+            "'resolved','{}')"
+        )
+    # Coarse-only multi-part snapshot also keeps imported_names None via shared MODULE_SOURCE_SQL.
+    mp_only = query(mp_db, tmp_path, "relationship_review", pair)
+    assert mp_only["counts"]["imported_names"] is None
+    with sqlite3.connect(mp_db) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) "
+            "VALUES (?,?,'function',?,'py','{}')",
+            [
+                ('definition@["py","c.run"]', "c.run", 'module@["py","c"]'),
+                ('definition@["py","p.fn"]', "p.fn", 'module@["py","p"]'),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            'VALUES (\'call:mp\',\'definition@["py","c.run"]\',\'definition@["py","p.fn"]\','
+            "'call','py','resolved','SITE-MP','{\"source_module\":\"c\",\"expression\":\"fn\"}')"
+        )
+    mp_with_call = query(mp_db, tmp_path, "relationship_review", pair)
+    assert mp_with_call["counts"]["imported_names"] is None
+    assert mp_with_call["counts"]["call_sites"] == 1
+
+    # 2. Real archkeel-core snapshot with dotted external submodule import (`urllib3.util`)
+    # publishes imported_names == 3 across consumer, outbound component, and system scopes.
+    core = resolve_core_bin()
+    ext_root = tmp_path / "ext_repo"
+    ext_cache = tmp_path / "ext_cache"
+    ext_root.mkdir()
+    ext_cache.mkdir()
+    make_repo(
+        ext_root,
+        consumer_py=(
+            "import os\n"
+            "from urllib3.util import Retry\n"
+            "from app.provider.api import alpha\n"
+            "\n"
+            "def run() -> int:\n"
+            "    return alpha()\n"
+        ),
+        provider_api_py=_PROVIDER_PY,
+        provider_doc=provider_ops(("alpha", None)),
+        consumer_doc=req(["api.alpha"]),
+    )
+    old_xdg = os.environ.get("XDG_CACHE_HOME")
+    old_path = os.environ.get("PATH", "")
+    os.environ["XDG_CACHE_HOME"] = str(ext_cache)
+    os.environ["PATH"] = f"{core.parent}:{old_path}"
+    try:
+        ext_snap, _ = publisher._prepare_snapshot(
+            ProjectRoot.of(ext_root, "archkeel.toml"), core, observed=False
+        )
+    finally:
+        if old_xdg is None:
+            os.environ.pop("XDG_CACHE_HOME", None)
+        else:
+            os.environ["XDG_CACHE_HOME"] = old_xdg
+        os.environ["PATH"] = old_path
+    for scope_args in (
+        {"consumer": "consumer"},
+        {"component": "consumer", "direction": "out"},
+        {},
+    ):
+        ext_reply = query(ext_snap, ext_root, "relationship_review", scope_args)
+        assert ext_reply["counts"]["imported_names"] == 3, scope_args
+    assert query(ext_snap, ext_root, "relationship_review", pair)["counts"]["imported_names"] == 1
+
+    # 3. `row_part=None` + `facts_truncated=True` cannot borrow fine rows from another part.
+    trunc_db = tmp_path / "trunc_cross_part.sqlite"
+    with sqlite3.connect(trunc_db) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:consumer", "consumer"), ("component:provider", "provider")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?, 'python','{}')",
+            [
+                ("module:c", "c", "component:consumer", "c.py"),
+                ("module:p", "p", "component:provider", "p.py"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            "VALUES (?,'module:c','module:p','import_site',?,'local',?,'{}')",
+            [(f"imp:a:{i}", "a", f"IMP-A-{i}") for i in range(5)] + [("imp:b:0", "b", "IMP-B-0")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,count,body) "
+            "VALUES ('imp:trunc','module:c','module:p','import',NULL,'resolved',6,?)",
+            (
+                json.dumps(
+                    {
+                        "count": 6,
+                        "facts": [{"id": f"IMP-A-{i}", "part": "a"} for i in range(5)],
+                        "facts_truncated": True,
+                    }
+                ),
+            ),
+        )
+    trunc_reply = query(trunc_db, tmp_path, "relationship_review", pair)
+    assert trunc_reply["counts"]["imported_names"] is None
+
+    # Adding the 6th fine row in part "a" proves coverage for part "a" (7 fine rows total).
+    with sqlite3.connect(trunc_db) as db:
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            "VALUES ('imp:a:5','module:c','module:p','import_site','a','local','IMP-A-5','{}')"
+        )
+    assert query(trunc_db, tmp_path, "relationship_review", pair)["counts"]["imported_names"] == 7
+
+    # Truncated open_module rollup always fails closed.
+    open_trunc_db = tmp_path / "open_trunc.sqlite"
+    with sqlite3.connect(open_trunc_db) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:consumer','consumer','component','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES ('module:c','c','module','component:consumer','c.py','python','{}')"
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES (?,'module:c','open_module:urllib3','import_site','external',?,'{}')",
+            [(f"imp:u:{i}", f"IMP-U-{i}") for i in range(6)],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES ('imp:u:rollup','module:c','open_module:urllib3.util','import','external',6,?)",
+            (
+                json.dumps(
+                    {
+                        "count": 6,
+                        "facts": [{"id": f"IMP-U-{i}"} for i in range(5)],
+                        "facts_truncated": True,
+                    }
+                ),
+            ),
+        )
+    assert (
+        query(open_trunc_db, tmp_path, "relationship_review", {"consumer": "consumer"})["counts"][
+            "imported_names"
+        ]
+        is None
+    )
+
+
 def test_relationship_review_does_not_double_count_open_call_missing_evidence_ids(
     tmp_path: Path, native_schema: str
 ) -> None:

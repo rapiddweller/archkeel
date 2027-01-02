@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from ..records.locations import Row
 from ..verification.finding import str_list
-from .sites import WRITTEN_ACCESS, _CoarseScope
+from .sites import MODULE_SOURCE_SQL, WRITTEN_ACCESS, _CoarseScope
 
 # Only `import_site` represents a written import; `inferred_receiver` is an operation use.
 _FINE_IMPORT_KINDS = frozenset({"import_site"})
@@ -101,7 +101,7 @@ def _has_uncovered_coarse_imports(
     """Return True when any scoped coarse `import` row is not proven covered by fine rows."""
     if db is None or coarse_scope is None:
         return False
-    imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *coarse_scope.clauses])
+    imp_where = " AND ".join(["kind='import'", MODULE_SOURCE_SQL, *coarse_scope.clauses])
     coarse_rows = [
         (src, dst, row_part, col_count, raw_body)
         for src, dst, row_part, col_count, raw_body in db.execute(
@@ -116,7 +116,8 @@ def _has_uncovered_coarse_imports(
     if not coarse_rows:
         return False
     # Real snapshots emit `module_import` rollups alongside `import_site` / `inferred_receiver`
-    # rows on the same `(source, target)`. Verify every rollup against fine rows; fail closed.
+    # rows on the same `(source, target)`. External submodule rollups target `open_module:<submod>`
+    # while fine `import_site` rows target `open_module:<pkg>`; match those by `(source, part, id)`.
     fine_where = " AND ".join(
         [f"kind IN ({','.join('?' * len(_ROLLUP_COVERING_KINDS))})", *coarse_scope.clauses]
     )
@@ -125,9 +126,8 @@ def _has_uncovered_coarse_imports(
         [*_ROLLUP_COVERING_KINDS, *coarse_scope.params],
     ).fetchall()
     fine_counts: Counter[tuple[object, object, object]] = Counter()
-    fine_counts_any_part: Counter[tuple[object, object]] = Counter()
     fine_facts: dict[tuple[object, object], set[tuple[object, str]]] = {}
-    fine_fact_ids: dict[tuple[object, object], set[str]] = {}
+    fine_open_facts: set[tuple[object, object, str]] = set()
     for src, dst, part, fact_id in fine_rows:
         if not coarse_scope.in_scope(
             coarse_scope.owners.get(src) if isinstance(src, str) else None,
@@ -135,13 +135,13 @@ def _has_uncovered_coarse_imports(
         ):
             continue
         fine_counts[(src, dst, part)] += 1
-        fine_counts_any_part[(src, dst)] += 1
         if isinstance(fact_id, str) and fact_id:
             fine_facts.setdefault((src, dst), set()).add((part, fact_id))
-            fine_fact_ids.setdefault((src, dst), set()).add(fact_id)
+            if isinstance(dst, str) and dst.startswith("open_module:"):
+                fine_open_facts.add((src, part, fact_id))
 
     coarse_by_part: Counter[tuple[object, object, object]] = Counter()
-    coarse_any_part: Counter[tuple[object, object]] = Counter()
+    used_open_facts: set[tuple[object, object, str]] = set()
     for src, dst, row_part, col_count, raw_body in coarse_rows:
         body = json.loads(str(raw_body)) if raw_body else {}
         if not isinstance(body, dict):
@@ -152,9 +152,15 @@ def _has_uncovered_coarse_imports(
         raw_count = body.get("count", col_count)
         if isinstance(raw_count, bool) or not isinstance(raw_count, int) or raw_count < 1:
             return True
+        truncated = body.get("facts_truncated")
+        if not isinstance(truncated, bool):
+            return True
+        is_open = isinstance(dst, str) and dst.startswith("open_module:")
+        if truncated and is_open:
+            return True
         edge_facts = fine_facts.get((src, dst), set())
-        edge_ids = fine_fact_ids.get((src, dst), set())
         seen_facts: set[tuple[object, str]] = set()
+        fact_parts: set[object] = set()
         for entry in facts:
             if not isinstance(entry, dict):
                 return True
@@ -162,21 +168,39 @@ def _has_uncovered_coarse_imports(
             if not isinstance(fid, str) or not fid:
                 return True
             fpart = entry.get("part") if entry.get("part") is not None else row_part
-            if fpart is not None:
-                if (fpart, fid) not in edge_facts:
+            if fpart is not None and not isinstance(fpart, str):
+                return True
+            if is_open:
+                key = (src, fpart, fid)
+                if key not in fine_open_facts or key in used_open_facts:
                     return True
-            elif fid not in edge_ids:
+                used_open_facts.add(key)
+            elif (fpart, fid) not in edge_facts:
                 return True
             seen_facts.add((fpart, fid))
-        if not body.get("facts_truncated") and len(seen_facts) < raw_count:
+            fact_parts.add(fpart)
+        if len(seen_facts) != len(facts):
             return True
-        if row_part is not None:
-            coarse_by_part[(src, dst, row_part)] += raw_count
-        coarse_any_part[(src, dst)] += raw_count
+        if truncated:
+            if raw_count < len(seen_facts):
+                return True
+            if row_part is not None:
+                if fact_parts != {row_part}:
+                    return True
+                target_part = row_part
+            else:
+                if len(fact_parts) != 1:
+                    return True
+                target_part = next(iter(fact_parts))
+            coarse_by_part[(src, dst, target_part)] += raw_count
+        else:
+            if len(seen_facts) != raw_count:
+                return True
+            if not is_open:
+                for fpart, _ in seen_facts:
+                    coarse_by_part[(src, dst, fpart)] += 1
 
-    if any(needed > fine_counts[key] for key, needed in coarse_by_part.items()):
-        return True
-    return any(needed > fine_counts_any_part[key] for key, needed in coarse_any_part.items())
+    return any(needed > fine_counts[key] for key, needed in coarse_by_part.items())
 
 
 def review_unit_counts(
